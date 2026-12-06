@@ -109,6 +109,8 @@ Yang **belum** ada (dan memang bukan Milestone 1): animasi, lompat, sprint, roll
 | `IMC_Default` | Input Mapping Context | `Content/Input/` | Mengikat IA ke tombol |
 
 > Semua nama mengikuti `AGENTS.md` Bagian 4. Jangan memakai nama seperti `NewBlueprint2`.
+>
+> **Basis struktur Content Browser saat ini:** `Content/3D_Model/Characters/` (aset karakter/Skeletal Mesh), `Content/Blueprints/`, dan `Content/Levels/`. Folder `Content/Input/` dibuat pada Langkah 7 saat mulai membuat aset Enhanced Input.
 
 ---
 
@@ -127,7 +129,7 @@ editor akan terasa lambat dan build akhir bisa gagal berjalan — semua tuning s
    - *Shadow Map Method* = **Shadow Maps** (bukan Virtual Shadow Maps)
    - *Anti-Aliasing Method* = **FXAA**
    - *Ray Tracing* = off, *Substrate* = off
-5. **Project Settings → Platforms → Windows** → *Default RHI* = **DirectX 11**.
+5. **Project Settings → Platforms → Windows** → *Default RHI* = **DirectX 11**, dan pastikan *Generate Nanite Fallback Meshes* (`bGenerateNaniteFallbackMeshes`) = **True** (wajib di UE 5.9 saat Nanite dimatikan agar tidak muncul warning merah di viewport).
 6. Restart editor jika diminta.
 
 Nilai-nilai ini sudah ditulis di `Config/DefaultEngine.ini` oleh Milestone 1. Jika editor menimpa
@@ -800,6 +802,7 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 | Tanggal | Milestone | Perubahan |
 |---|---|---|
 | 2026-12-06 | 1 | Dokumen dibuat: fondasi third-person (Capsule, Mesh, SpringArm, Camera, CharacterMovement tuning, Enhanced Input Move+Look, GameMode/PlayerController). Konfigurasi renderer proyek dipindah ke DX11/SM5 (Lumen, Nanite, VSM, RT, Substrate, Mesh Distance Fields dimatikan; AA = FXAA; static lighting diaktifkan). |
+| 2026-12-07 | 1 | Penyesuaian UE 5.9 & struktur Content Browser: menambahkan catatan `bGenerateNaniteFallbackMeshes=True` di Langkah 1 untuk mencegah warning viewport saat Nanite mati, serta menyelaraskan basis folder `Content/3D_Model/Characters/`, `Content/Blueprints/`, dan `Content/Levels/`. |
 
 ### Langkah berikutnya (Milestone 2)
 

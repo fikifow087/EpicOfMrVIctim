@@ -126,22 +126,14 @@ Format: `Prefix_NamaDeskriptif_Varian`. Tanpa spasi, tanpa huruf kecil di awal k
 | Sound Cue / Wave | `SC_` / `SW_` | `SC_SwordSwing` |
 | Level / Map | `L_` | `L_TutorialCrypt` |
 
-**Struktur folder `Content/`** (jangan membuat folder baru di luar ini tanpa alasan kuat):
+**Struktur folder `Content/`** (sesuai struktur Content Browser saat ini; folder tambahan seperti `Components/`, `Interfaces/`, `Input/`, `Data/`, `UI/`, `Materials/`, `Meshes/`, `Audio/`, `VFX/` dibuat saat sistemnya mulai dikerjakan):
 
 ```
 Content/
+├── 3D_Model/
+│   └── Characters/  (SK_, ABP_, BS_, AM_ untuk karakter)
 ├── Blueprints/      (BP_ actor, GameMode, PlayerController)
-├── Characters/      (SK_, ABP_, BS_, AM_ untuk karakter)
-├── Components/      (BPAC_)
-├── Interfaces/      (BPI_)
-├── Input/           (IA_, IMC_)
-├── Data/            (DT_, DA_, E_, S_)
-├── Levels/          (L_)
-├── UI/              (WBP_)
-├── Materials/       (M_, MI_)
-├── Meshes/          (SM_)
-├── Audio/           (SC_, SW_)
-└── VFX/             (NS_, M_ partikel)
+└── Levels/          (L_)
 ```
 
 ---
