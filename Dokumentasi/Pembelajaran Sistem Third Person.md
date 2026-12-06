@@ -105,12 +105,12 @@ Yang **belum** ada (dan memang bukan Milestone 1): animasi, lompat, sprint, roll
 | `BP_GameMode_Souls` | Blueprint Class → Game Mode Base | `Content/Blueprints/` | Menentukan pawn default |
 | `IA_Move` | Input Action (Axis2D) | `Content/Input/` | WASD |
 | `IA_Look` | Input Action (Axis2D) | `Content/Input/` | Mouse / stick kanan |
-| `IA_Jump` (opsional) | Input Action (Digital) | `Content/Input/` | Space |
+| `IA_Jump` (opsional) | Input Action (Digital) | `Content/Input/` | Middle Mouse (lompat saat lari) |
 | `IMC_Default` | Input Mapping Context | `Content/Input/` | Mengikat IA ke tombol |
 
 > Semua nama mengikuti `AGENTS.md` Bagian 4. Jangan memakai nama seperti `NewBlueprint2`.
 >
-> **Basis struktur Content Browser saat ini:** `Content/3D_Model/Characters/` (aset karakter/Skeletal Mesh), `Content/Blueprints/`, dan `Content/Levels/`. Folder `Content/Input/` dibuat pada Langkah 7 saat mulai membuat aset Enhanced Input.
+> **Basis struktur Content Browser saat ini:** `Content/3D_Model/Characters/` (aset karakter/Skeletal Mesh), `Content/3D_Animations/FIKIFOW_Souls_Locomotions/` (aset animasi locomotion Souls-like), `Content/Blueprints/`, dan `Content/Levels/`. Folder `Content/Input/` dibuat pada Langkah 7 saat mulai membuat aset Enhanced Input.
 
 ---
 
@@ -378,17 +378,57 @@ adalah standar UE5.
 
 ### 7.1 Buat folder
 
-Content Browser → klik kanan → **New Folder** → `Input`.
+Content Browser → klik kanan → **New Folder** → `Input`. Di proyek ini `IA_Move` sudah dibuat di
+`Content/InputActions/`; tidak apa-apa tetap di sana — yang penting semua aset input dirujuk dari
+satu folder yang konsisten.
+
+> **Koreksi UE 5.9 (penting):** editor **Input Action tidak punya panel `Mappings`**. Yang muncul
+> hanya panel **Details** (Value Type, Triggers, Modifiers, dll.). Tombol/keyboard **dan modifier per
+> tombol** dipetakan di **Input Mapping Context (`IMC_Default`)** — lihat Langkah 7.5. Jadi kalau kamu
+> membuka `IA_Move` dan tidak menemukan panel Mappings, itu **normal**, bukan bug dan bukan editor
+> yang salah buka.
 
 ### 7.2 `IA_Move`
 
-1. Di `Content/Input`, klik kanan → **Input → Input Action**. Beri nama `IA_Move`.
+1. Di folder input, klik kanan → **Input → Input Action**. Beri nama `IA_Move`.
 2. Double-click `IA_Move`. Di panel **Details**:
    - **Value Type** = `Axis2D (Vector2D)`
    - **Consume Input** = checked
-3. Di panel **Mappings**, tambahkan tombol:
+3. Biarkan **Triggers** dan **Modifiers** di aset ini kosong. Keduanya opsional dan (untuk proyek ini)
+   akan dipasang per-tombol di `IMC_Default`.
+4. Tutup tab `IA_Move`, lalu lanjut ke **7.5 `IMC_Default`** untuk memetakan W/A/S/D.
 
-| Tombol | Modifier | Kenapa |
+**Kenapa pakai modifier dan bukan membuat 4 Input Action terpisah?** Karena `Axis2D` menyatukan
+W/A/S/D menjadi **satu vektor** `(X, Y)`. Satu event, satu graph, satu nilai — jauh lebih ringan dan
+lebih mudah dinormalisasi/di-clamp nanti. Empat Input Action terpisah akan memaksa kita menyimpan 4
+boolean dan menghitung arah sendiri. Modifikernya dipasang di IMC, bukan di `IA_Move`.
+
+### 7.3 `IA_Look`
+
+1. Klik kanan → **Input → Input Action** → nama `IA_Look`.
+2. **Value Type** = `Axis2D (Vector2D)`.
+3. Biarkan Triggers/Modifiers kosong. Tombol `Mouse XY 2D-Axis` dan `Gamepad Right Thumbstick
+   2D-Axis` dipetakan di `IMC_Default` (7.5).
+
+**Catatan:** `Mouse XY 2D-Axis` sudah diproses engine menjadi delta gerak (bukan posisi kursor), jadi
+tidak perlu mengalikan dengan `Delta Seconds`.
+
+### 7.4 `IA_Jump` (opsional, 2 menit)
+
+Buat `IA_Jump`, **Value Type** = `Digital (bool)`. Tombol `Middle Mouse Button` (dan `Gamepad Left Thumbstick Button` bila perlu)
+dipetakan di `IMC_Default` (7.5). **Catatan:** `Space Bar` dicadangkan untuk **Sprint (Hold)** dan **Dodge/Roll (Tap)** ala Dark Souls.
+
+Kita hanya membuat asetnya sekarang; logikanya dipakai di Milestone 2.
+
+### 7.5 `IMC_Default` — di sini semua tombol dipetakan
+
+1. Content Browser → klik kanan → **Input → Input Mapping Context** → nama `IMC_Default`.
+2. Double-click `IMC_Default`. Di panel **Details** akan terlihat kategori **Mappings** dengan tombol
+   **+** di sebelahnya. Klik **+**, lalu pilih `IA_Move`. Ini membuat satu baris mapping kosong.
+3. Klik panah kecil di sisi kiri baris `IA_Move` untuk mengembangkannya. Di dalamnya ada tombol **+**
+   untuk menambah *key binding*. Tambahkan satu per satu:
+
+| Tombol | Modifier di baris IMC | Kenapa |
 |---|---|---|
 | `W` | **Swizzle Input Axis Values** (Order: `YXZ`) | Tombol mentah menghasilkan X=1 (kanan). Swizzle memindahkannya ke Y (depan) |
 | `S` | Swizzle (`YXZ`) + **Negate** | Swizzle ke Y, lalu dibalik jadi −1 (mundur) |
@@ -396,39 +436,14 @@ Content Browser → klik kanan → **New Folder** → `Input`.
 | `D` | *(tanpa modifier)* | X = +1 (kanan) |
 | `Gamepad Left Thumbstick 2D-Axis` | *(tanpa modifier)* | Sudah 2D dan sudah sesuai sumbu |
 
-**Kenapa pakai modifier dan bukan membuat 4 Input Action terpisah?** Karena `Axis2D` menyatukan
-W/A/S/D menjadi **satu vektor** `(X, Y)`. Satu event, satu graph, satu nilai — jauh lebih ringan dan
-lebih mudah dinormalisasi/di-clamp nanti. Empat Input Action terpisah akan memaksa kita menyimpan 4
-boolean dan menghitung arah sendiri.
-
-### 7.3 `IA_Look`
-
-1. Klik kanan → **Input → Input Action** → nama `IA_Look`.
-2. **Value Type** = `Axis2D (Vector2D)`.
-3. Mappings:
-
-| Tombol | Modifier |
-|---|---|
-| `Mouse XY 2D-Axis` | *(tanpa modifier; jika kamera terasa terbalik, tambahkan **Negate** pada Y)* |
-| `Gamepad Right Thumbstick 2D-Axis` | *(tanpa modifier)* |
-
-**Catatan:** `Mouse XY 2D-Axis` sudah diproses engine menjadi delta gerak (bukan posisi kursor), jadi
-tidak perlu mengalikan dengan `Delta Seconds`.
-
-### 7.4 `IA_Jump` (opsional, 2 menit)
-
-Buat `IA_Jump`, **Value Type** = `Digital (bool)`, mapping `Space Bar` + `Gamepad Face Button Bottom`.
-
-Kita hanya membuat asetnya sekarang; logikanya dipakai di Milestone 2.
-
-### 7.5 `IMC_Default`
-
-1. Klik kanan → **Input → Input Mapping Context** → nama `IMC_Default`.
-2. Double-click, klik **+** di panel *Mappings*:
-   - `IA_Move` → key `W` (ini hanya placeholder; **semua** key dari IA_Move otomatis ikut)
-   - Sebenarnya cukup klik ikon **Mappings → +** lalu pilih `IA_Move`, `IA_Look`, `IA_Jump`.
-3. Untuk `IA_Move`, klik panah kecil di kirinya → pastikan tidak ada modifier tambahan di level IMC.
-   Modifier cukup di Input Action.
+   Cara cepat memilih key: klik dropdown **None** pada baris → ketik nama tombol, atau klik tombol
+   ikon keyboard lalu tekan tombol fisiknya.
+4. Klik **+** lagi di **Mappings** → pilih `IA_Look`, tambahkan binding:
+   - `Mouse XY 2D-Axis` — tanpa modifier (jika pitch terbalik, tambahkan **Negate**, centang **Y** saja).
+   - `Gamepad Right Thumbstick 2D-Axis` — tanpa modifier.
+5. Klik **+** lagi → pilih `IA_Jump`, tambahkan `Middle Mouse Button`.
+6. **Save** (Ctrl+S). Jangan lupa: tidak ada mapping yang "otomatis ikut" dari `IA_Move`; semua key
+   harus dibuat satu per satu di IMC.
 
 **Kenapa mapping context terpisah dari Input Action?** Supaya skema tombol bisa diganti tanpa
 menyentuh logika: `IMC_Default` untuk gameplay, `IMC_UI` untuk menu (prioritas lebih tinggi, blok
@@ -586,9 +601,9 @@ sehingga `Get Control Rotation` di tempat lain (misal arah serangan, aim) akan s
 ### 10.2 Arah pitch
 
 Bawaan: gerak mouse ke atas menghasilkan pitch positif → kamera melihat ke atas. Jika di komputermu
-terasa terbalik, buka `IA_Look` → pada mapping `Mouse XY 2D-Axis` tambahkan modifier **Negate**,
-centang sumbu **Y** saja. Jangan membalik dengan mengalikan −1 di graph — simpan di aset input agar
-mudah di-remap pemain.
+terasa terbalik, buka `IMC_Default` → pada binding `Mouse XY 2D-Axis` (di bawah `IA_Look`) tambahkan
+modifier **Negate**, centang sumbu **Y** saja. Jangan membalik dengan mengalikan −1 di graph — simpan
+di mapping agar mudah di-remap pemain.
 
 ### 10.3 Compile & Save.
 
@@ -763,19 +778,19 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 |---|---|---|
 | Karakter sama sekali tidak bergerak | `IMC_Default` belum di-*Add Mapping Context*, atau `BP_MrVictim` bukan pawn yang di-spawn | Cek Langkah 8 & 11; pastikan `Default Pawn Class` di GameMode benar |
 | Hanya kamera yang bergerak, karakter diam | `Add Movement Input` tidak terhubung ke `Triggered`, atau `World Direction` kosong | Pastikan pin exec dari `Triggered` masuk ke Add Movement Input dan arah vektor terisi |
-| A/D bergerak maju/mundur | Sumbu tertukar | Cek modifier `Swizzle Input Axis Values` di `IA_Move` (hanya W & S yang boleh punya) |
+| A/D bergerak maju/mundur | Sumbu tertukar | Cek modifier `Swizzle Input Axis Values` pada binding W & S di `IMC_Default` (jangan di `IA_Move`) |
 | Diagonal terasa lebih cepat | Input `(1,1)` magnitude 1.41 | Normal/Clamp di Milestone 2; jangan pakai `Normalize` global (merusak gamepad) |
 | Karakter berputar seperti tank saat mouse digerakkan | *Use Controller Rotation Yaw* tercentang di Self | Matikan (Langkah 4.5) |
 | Tubuh ikut menunduk saat melihat ke atas | *Use Controller Rotation Pitch* tercentang | Matikan |
 | Kamera di dalam kepala / melihat isi mesh | Mesh Z offset salah, atau Camera ter-parent ke Mesh bukan SpringArm | Set Mesh Z = −89; pindahkan Camera di bawah SpringArm |
 | Kamera menembus dinding | *Do Collision Test* / *Camera Collision Test* mati, atau *Probe Channel* salah | Nyalakan, Probe Channel = `Camera` |
 | Kamera bergetar hebat | Camera Lag Speed terlalu kecil (mis. 0.5) atau SpringArm ter-parent ke Mesh | Naikkan ke 6–10; perbaiki parent |
-| Kamera terbalik atas-bawah | Sumbu Y mouse | Tambah modifier **Negate** (Y) di `IA_Look` |
+| Kamera terbalik atas-bawah | Sumbu Y mouse | Tambah modifier **Negate** (Y) pada binding mouse di `IMC_Default` |
 | Pitch tidak berhenti di ±60° | View Pitch Min/Max belum diset, atau PlayerController bukan `BP_PlayerController_Souls` | Set di Class Defaults & GameMode |
 | Karakter menghadap belakang | Mesh yaw bukan −90°, atau orient rotation conflict | Set Mesh yaw −90; matikan `Use Controller Desired Rotation` |
 | Muncul peringatan "SM6 shader format required" | Ada material/aset memaksa SM6 | Ubah aset itu; jangan menaikkan RHI |
 | PIE sangat lambat walau kosong | Masih DX12/Lumen/TSR | Cek Project Settings → Rendering, restart editor |
-| Tombol `Space` tidak melakukan apa pun | `IA_Jump` belum punya logika (memang belum) | Itu benar untuk Milestone 1 |
+| Tombol `Middle Mouse` / `Space` tidak melakukan apa pun | `IA_Jump` dan Sprint/Dodge belum punya logika (memang belum) | Itu benar untuk Milestone 1; diaktifkan di Milestone 2 |
 | Spawn di luar level / jatuh terus | Tidak ada `Player Start`, atau Player Start menempel dinding | Tambah/geser Player Start |
 
 ---
@@ -787,7 +802,7 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 - [ ] SpringArm: Arm Length 320, Socket Offset (0,45,65), Use Pawn Control Rotation ✓, Lag ✓, Collision ✓.
 - [ ] Camera FOV 90.
 - [ ] CharMove: Max Walk Speed 300, Max Accel 1400, Braking 1800, Ground Friction 8, Orient Rotation to Movement ✓, Rotation Rate Z 540, Gravity 1.35, Air Control 0.15.
-- [ ] `IA_Move`, `IA_Look`, `IA_Jump`, `IMC_Default` ada di `Content/Input/` dengan modifier yang benar.
+- [ ] `IA_Move`, `IA_Look`, `IA_Jump`, `IMC_Default` ada di folder input dengan **modifier per tombol dipasang di `IMC_Default`** (bukan di aset Input Action).
 - [ ] `BP_MrVictim` mendaftarkan `IMC_Default` di `BeginPlay`.
 - [ ] `BP_PlayerController_Souls` membatasi pitch ±60.
 - [ ] `BP_GameMode_Souls` memakai pawn & controller di atas, terdaftar di Project Settings → Maps & Modes.
@@ -803,14 +818,18 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 |---|---|---|
 | 2026-12-06 | 1 | Dokumen dibuat: fondasi third-person (Capsule, Mesh, SpringArm, Camera, CharacterMovement tuning, Enhanced Input Move+Look, GameMode/PlayerController). Konfigurasi renderer proyek dipindah ke DX11/SM5 (Lumen, Nanite, VSM, RT, Substrate, Mesh Distance Fields dimatikan; AA = FXAA; static lighting diaktifkan). |
 | 2026-12-07 | 1 | Penyesuaian UE 5.9 & struktur Content Browser: menambahkan catatan `bGenerateNaniteFallbackMeshes=True` di Langkah 1 untuk mencegah warning viewport saat Nanite mati, serta menyelaraskan basis folder `Content/3D_Model/Characters/`, `Content/Blueprints/`, dan `Content/Levels/`. |
+| 2026-12-07 | 1 | **Koreksi Langkah 7:** UE 5.9 tidak menyediakan panel `Mappings` di editor Input Action. Semua key binding + modifier (W/A/S/D, Mouse XY, Space) dipindahkan ke panel **Mappings** milik `IMC_Default` (7.5). `IA_Move` cukup berisi `Value Type = Axis2D` dan `Consume Input`. |
+| 2026-12-07 | 1 | **Penyesuaian Input & Rencana Locomotion Milestone 2:** `IA_Jump` dipindah ke `Middle Mouse Button` (karena `Space Bar` dicadangkan untuk Sprint Hold & Dodge/Roll Tap ala Dark Souls). Menambahkan referensi folder animasi `/Game/3D_Animations/FIKIFOW_Souls_Locomotions` dan spesifikasi detail Milestone 2 (Walk `ALT+WASD` 1 animasi + disable running, Base/Run speed tuning, Jump saat lari, dan Dodge/Rolling). |
 
 ### Langkah berikutnya (Milestone 2)
 
-1. Anim Blueprint `ABP_MrVictim` + Blend Space locomotion (Idle / Walk / Run).
-2. Sprint (hold) → `Set Max Walk Speed` 550 via event, bukan Tick.
-3. Dodge roll (montage + `Launch Character` / root motion terbatas).
-4. Jump/fall state dan animasinya.
-5. Normalisasi input diagonal yang aman untuk gamepad.
+1. **Anim Blueprint `ABP_MrVictim` + Blend Space 2D (`BS_Locomotion`)** menggunakan aset animasi di `/Game/3D_Animations/FIKIFOW_Souls_Locomotions` (referensi: `Dokumentasi/Nama_pemetaan_blend_space_2d_locomotion_fikifow.md` & `Dokumentasi/Terminologi_Locomotion_AWC.txt`):
+   - **Idle:** `Anim_Player_Cowok_Idle`.
+   - **Walk (`ALT + WASD`):** hanya menggunakan **1 file animasi** `Anim_Player_Cowok_Jalan_Ke_Depan`. Saat `ALT` ditekan sambil `WASD`, mode Walk aktif dan **menonaktifkan Running** (hold `Space` tidak akan memicu lari selama Walk aktif).
+   - **Base Movement (`WASD`) vs Running (`Hold Space + WASD`):** keduanya memakai animasi **Run** 8 arah (`Anim_Player_Cowok_Lari_Ke_Depan`, dll.), dibedakan oleh kecepatan (`Max Walk Speed` lebih pelan agar terasa seperti jalan/jog saat `WASD` saja, dan lebih kencang saat `Hold Space + WASD` agar terasa seperti lari).
+2. **Jump (`Middle Mouse Button`):** ala Dark Souls, karakter **harus sedang Running** terlebih dahulu baru bisa melompat. Menggunakan animasi `Anim_Player_Mulai_Lompat` dan `Anim_Player_Akhir_Lompat` dari `/Game/3D_Animations/FIKIFOW_Souls_Locomotions`.
+3. **Dodge / Rolling (`Tap Space`):** menekan `Space` sekali akan memicu roll ke arah hadap/gerak model menggunakan `Anim_Player_Rolling`.
+4. **Normalisasi input diagonal** yang aman untuk gamepad.
 
 > Jangan lupa: setiap sistem baru wajib punya `Dokumentasi/Pembelajaran Sistem <Nama>.md` dengan
 > tujuh bagian wajib (lihat `AGENTS.md` Bagian 6).

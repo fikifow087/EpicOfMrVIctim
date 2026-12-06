@@ -1,0 +1,29 @@
+Penamaan Animasi Untuk Game Souls Like Di UE 5.9
+
+Locomotion Walk :
+Anim_Player_Cowok_Jalan_Ke_Depan
+Anim_Player_Cowok_Jalan_Ke_Depan_Miring_Kanan
+Anim_Player_Cowok_Jalan_Ke_Depan_Miring_Kiri
+Anim_Player_Cowok_Jalan_Samping_Kanan
+Anim_Player_Cowok_Jalan_Samping_Kiri
+
+Locomotion Run :
+Anim_Player_Cowok_Lari_Ke_Depan
+Anim_Player_Cowok_Lari_Ke_Depan_Miring_Kanan
+Anim_Player_Cowok_Lari_Ke_Depan_Miring_Kiri
+Anim_Player_Cowok_Jalan_Samping_Kanan
+Anim_Player_Cowok_Jalan_Samping_Kiri
+
+Locomotion Backward :
+Anim_Player_Cowok_Lari_Ke_Belakang
+Anim_Player_Cowok_Lari_Ke_Belakang_Miring_Kanan
+Anim_Player_Cowok_Lari_Ke_Belakang_Miring_Kiri
+
+Locomotion Idle :
+Anim_Player_Cowok_Idle
+
+
+Locomotion Tambahan :
+Anim_Player_Mulai_Lompat
+Anim_Player Akhir_Lompat
+Anim_Player_Rolling
