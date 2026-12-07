@@ -41,6 +41,26 @@ Dokumen ini sengaja dibagi dua bagian supaya kamu tidak bingung mana yang harus 
 > Jadi kalau ada tulisan **`[IA_Walk Started]`**, itu bukan node yang sudah ada — itu **petunjuk
 > untuk membuat node `EnhancedInputAction IA_Walk`, lalu memakai pin `Started`-nya.**
 
+### Kenapa pin `IA_Sprint` merah, node lain biru/hijau? (bukan error)
+
+> ℹ️ **INFO:** warna pin **hanya menandakan tipe data**, bukan tanda error.
+>
+>| Warna pin | Tipe data | Contoh di proyek ini |
+>|---|---|---|
+>| Putih | Exec (alur) | `Triggered`, `Started`, `Completed`, `then` |
+>| Merah marun | **Boolean** | `ActionValue` milik `IA_Sprint` dan `IA_Walk` |
+>| Hijau muda | Float / Vector 2D | `ActionValue` milik `IA_Move` / `IA_Look`, `MaxWalkSpeed` |
+>| Biru | Object reference | `InputAction`, `self`, `CharacterMovement` |
+>| Cyan | Integer | index `ForLoop` |
+>| Magenta | String / Text | nama fungsi di `Set Timer by Function Name` |
+>
+> **Jadi:** `IA_Sprint` dibuat dengan **Value Type = Digital (bool)**, maka pin `ActionValue`-nya
+> bertipe Boolean → **merah**. `IA_Move`/`IA_Look` Value Type-nya **Axis 2D**, jadi pinnya Vector 2D.
+> Semuanya benar, tidak perlu diperbaiki.
+>
+> Pin baru bermasalah kalau: ada tulisan **`ERROR!`** di header node, node bergaris merah, atau
+> muncul di panel **Compiler Results**. Warna pin saja tidak pernah jadi error.
+
 ---
 
 ## 0. Peta Jalan 13 Langkah (termasuk Langkah 1B)
@@ -370,7 +390,24 @@ kembali ke kecepatan base.
 > ✅ **Status proyek:** sudah diperbaiki lewat MCP (compile & save sukses). Prosedur manual di bawah
 > sekarang lengkap.
 
+> ⚠️ **BACA DULU — langkah ini menyentuh DUA node event berbeda.** Jangan kerjakan semuanya di
+> `IA_Sprint`.
+>
+>| Poin | Dikerjakan di node event | Kenapa di situ |
+>|---|---|---|
+>| 1–5 | **`EnhancedInputAction IA_Sprint`** | Perubahan kecepatan 600/400 dan `IsSprinting` adalah reaksi tombol Sprint |
+>| **6** (clamp diagonal) | **`EnhancedInputAction IA_Move`** | Yang di-clamp adalah `Action Value` milik `IA_Move`, lalu masuk ke `Break Vector 2D` milik `IA_Move` |
+>| **7** (gate `IsRolling`) | **`EnhancedInputAction IA_Move`** | Yang di-gate adalah dua `Add Movement Input` yang dipicu pin `Triggered` milik `IA_Move` |
+>
+> ℹ️ **Kenapa poin 6–7 tidak boleh di `IA_Sprint`:** `IA_Sprint` hanya menyala saat tombol Sprint
+> ditekan/dilepas. Gerakan WASD dipicu `IA_Move` **setiap frame** selama tombol arah ditahan. Kalau
+> Branch `IsRolling` dipasang di `IA_Sprint`, saat roll tanpa menekan Sprint tidak ada yang
+> menghentikan input gerak — karakter tetap meluncur. Gate harus berada di jalur yang benar-benar
+> mengeksekusi `Add Movement Input`, yaitu `IA_Move`.
+
 **KERJAKAN:**
+
+> **Bagian A — di node `EnhancedInputAction IA_Sprint` (poin 1–5)**
 
 1. **Buat node event `IA_Sprint`** dengan cara yang sama seperti Langkah 9 poin 3
    (klik kanan → `IA_Sprint` → **EnhancedInputAction IA_Sprint**).
@@ -397,30 +434,151 @@ Get IsWalking ──► NOT Boolean ──► Branch.Condition
    dengan pin `execute` kosong, **hapus** — itu penyebab warning *"was pruned because its Exec pin
    is not connected"*. Yang benar di `Completed` adalah **`Set IsSprinting (false)`**.
 
-**Clamp diagonal** — sisipkan di antara `Action Value` (`IA_Move`) dan `Break Vector 2D`:
+> **Bagian B — di node `EnhancedInputAction IA_Move` (poin 6–7), BUKAN di `IA_Sprint`**
+
+**6. Clamp diagonal (biar W+D tidak lebih cepat) — dikerjakan di node `IA_Move`**
+
+>✅ Sudah dipasang lewat MCP. Ini prosedur manual kalau mau mengulang.
+>
+>Kerjakan di node event **`EnhancedInputAction IA_Move`** (yang pin `Triggered`-nya menuju
+>`Add Movement Input`), karena `Action Value` dan `Break Vector 2D` yang dipakai ada di sana.
+>
+>Kalau kamu cari `VSize 2D`, tidak akan ketemu. Cari **`Vector2DLength`**.
+
+Kerjakan satu per satu:
+
+1. Putus kabel lama dari **`Action Value`** ke **`Break Vector 2D`**.
+2. Klik kanan → ketik `Vector2DLength` → pilih. Tarik **`Action Value`** → pin **`A`**.
+3. Klik kanan → ketik `Min` → pilih **`Min (Float)`**. Isi pin **`B`** dengan **`1.0`**.
+   Tarik **`Vector2DLength.ReturnValue`** → pin **`A`**.
+4. Klik kanan → ketik `Safe Divide` → pilih. Tarik **`Min.ReturnValue`** → pin **`A`**,
+   lalu tarik **`Vector2DLength.ReturnValue`** → pin **`B`**.
+5. Klik kanan → ketik `Multiply` → pilih. Tarik **`Action Value`** → pin **`A`**,
+   lalu tarik **`Safe Divide.ReturnValue`** → pin **`B`**.
+6. Tarik **`Multiply.ReturnValue`** → pin **`InVec`** milik **`Break Vector 2D`**.
+
+**7. Gate gerak saat roll (`IsRolling == false`) — dikerjakan di node `IA_Move`**
+
+> ✅ Sudah dipasang lewat MCP (pada node `EnhancedInputAction IA_Move`, bukan `IA_Sprint`).
+>
+> ⚠️ **Jangan** memasang Branch ini di `IA_Sprint`: Sprint hanya menyala saat tombol Sprint
+> ditekan, sedangkan `Add Movement Input` dijalankan oleh `IA_Move`. Gate di tempat yang salah tidak
+> akan pernah mencegah karakter meluncur saat roll.
+
+Urutan manual:
+
+1. **Putus** kabel exec lama dari pin `Triggered` milik `IA_Move` ke `Add Movement Input` pertama.
+2. Tarik `IA_Move.Triggered` → pin `execute` **Branch** baru.
+3. `Get IsRolling` (kategori `Locomotion`, milik `BP_P_MrVictim`) → **`NOT Boolean`** →
+   **`Branch.Condition`**.
+4. `Branch.then` → `Add Movement Input` (Forward) → `Add Movement Input` (Right).
 
 ```
-Action Value → VSize 2D → Branch (> 1.0)
-                              ├─ true  → Normalize 2D
-                              └─ false → nilai asli
-                         → Break Vector 2D → X, Y
+[EnhancedInputAction IA_Move]
+   └─ Triggered ──► Branch (IsRolling == false)
+                       └─ then ──► Add Movement Input (Forward) ──► Add Movement Input (Right)
+
+Get IsRolling ──► NOT Boolean ──► Branch.Condition
 ```
 
-6. Bungkus dua `Add Movement Input` dengan `Branch (IsRolling == false)`.
+> ℹ️ **INFO:** Tanpa gate ini, `IA_Move` yang masih ditahan saat roll akan terus mengirim input dan
+> karakter meluncur sambil guling. `IsRolling` default `false`, jadi gate ini tidak mengganggu
+> sebelum Langkah 11 dipasang.
 
-🔍 **CEK:** Hold Space + WASD lebih cepat. W+D tidak 41% lebih cepat. Stick gamepad sedikit tetap pelan.
-
-> ℹ️ **INFO:** `Normalize 2D` tanpa syarat merusak input analog. Itu sebabnya ada Branch `> 1.0`.
+🔍 **CEK:** Compile tanpa error. Hold Space + WASD lebih cepat. W+D tidak lebih cepat dari W saja.
+Nanti setelah Langkah 11: roll sambil menahan WASD → karakter tidak meluncur.
 
 ---
 
 ## ✅ Langkah 11 — Graph: Jump + Roll
 
+> Langkah ini punya dua bagian yang beda tempat:
+>
+>| Bagian | Dikerjakan di | Poin |
+>|---|---|---|
+>| A | **Content Browser** (bikin aset `AM_Roll`) | 1 |
+>| B | **EventGraph `BP_P_MrVictim`** (node `IA_Jump`, `IA_Dodge`, fungsi `FinishRoll`) | 2–4 |
+
+### ℹ️ Apa itu Anim Montage, dan di mana `Anim_Player_Rolling`?
+
+> ℹ️ **INFO — baca 1 menit, ini yang bikin Kamu tidak tersesat:**
+>
+> **`Anim_Player_Rolling`** adalah **AnimSequence** (file animasi biasa) dan letaknya di
+> **Content Browser** pada folder:
+>
+> ```
+> Content/3D_Animations/FIKIFOW_Souls_Locomotions/Anim_Player_Rolling
+> ```
+>
+> Di Content Browser: klik **All** (panel kiri) → **Content** → **3D_Animations** →
+> **FIKIFOW_Souls_Locomotions**. Atau lebih cepat: ketik `Anim_Player_Rolling` di kotak
+> **Search** di kanan atas Content Browser.
+>
+> **Anim Montage** = aset **pembungkus AnimSequence** yang bisa diputar sekali di tengah gameplay
+> lewat **Animation Slot**. Anggap saja:
+>
+>| | AnimSequence | Anim Montage |
+>|---|---|---|
+>| Isi | data animasi mentah | AnimSequence + slot + section + blend in/out |
+>| Bisa dipanggil saat runtime? | ❌ (hanya dari Anim Graph / State Machine) | ✅ `Play Anim Montage` |
+>| Bisa diputar **di atas** locomotion yang sedang jalan? | ❌ | ✅ lewat `Slot 'DefaultSlot'` |
+>| Dipakai untuk | Idle/Walk/Run di Blend Space | **Roll**, attack, hit reaction |
+>
+> **Kenapa Roll harus Montage, bukan State Machine:** Montage bisa diputar sekali lalu otomatis
+> kembali ke pose locomotion (Blend Out), dan tidak perlu menambah state + transisi baru di Anim
+> Graph. Satu montage = satu blok; kalau nanti ada 10 serangan, kita tetap cuma butuh 1 Slot.
+>
+> ⚠️ Montage **tidak akan terlihat** kalau Anim Graph belum punya node **`Slot 'DefaultSlot'`**
+> (Langkah 4). Slot itu "lubang" tempat montage diputar di atas Blend Space.
+
 **KERJAKAN:**
 
-1. Buat montage dulu:
-   - Klik kanan `Anim_Player_Rolling` → **Create → Anim Montage** → nama `AM_Roll`.
-   - Pastikan **Slot = DefaultSlot** dan **Enable Auto Blend Out = ✓**. Save.
+> **Bagian A — buat montage `AM_Roll` (poin 1), dikerjakan di Content Browser**
+
+1. **Buat montage `AM_Roll`**
+
+   1. Buka **Content Browser** (kalau tertutup: menu **Window → Content Browser → Content Browser 1**).
+   2. Masuk ke `Content/3D_Animations/FIKIFOW_Souls_Locomotions` (lihat INFO di atas).
+   3. **Klik kanan aset `Anim_Player_Rolling`** (klik tepat di file-nya, bukan di area kosong) →
+      pilih **Create** → **Create Anim Montage**.
+
+      > Alternatif kalau menu `Create` tidak muncul: **double-click** `Anim_Player_Rolling` untuk
+      > membuka **Animation Editor**, lalu di toolbar atas klik **Create Asset → Create Anim Montage**.
+
+   4. Muncul dialog **Pick a Path**: pilih folder yang **sama**
+      (`Content/3D_Animations/FIKIFOW_Souls_Locomotions`) → **OK**.
+   5. ⚠️ Kotak nama terisi otomatis **`Anim_Player_Rolling_Montage`**. Ganti jadi **`AM_Roll`**
+      sebelum menyimpan. Kalau sudah telanjur tersimpan dengan nama panjang itu: klik asetnya di
+      Content Browser → tekan **F2** → tulis `AM_Roll` → **Enter**.
+   6. Editor **Anim Montage** terbuka, isinya dua track: `Anim_Player_Rolling` (animasinya) dan
+      **`DefaultGroup:DefaultSlot`** (slot yang dipakai montage ini).
+   7. **Slot `DefaultSlot` sudah dibuat otomatis oleh Unreal** — Kamu **tidak** perlu mengetik nama
+      slot di mana pun. Buktinya: di panel track kiri-bawah ada baris
+      **`DefaultGroup:DefaultSlot`**.
+   8. Yang perlu dicentang hanya di panel **Asset Details** (kiri):
+      - **Blend Out → Enable Auto Blend Out** = **✓**
+      - **Blend Out → Blend Out Trigger Time** = `-1.0` (blend out tepat di akhir montage)
+   9. **Ctrl+S** untuk menyimpan montage.
+
+> **Di mana "slot" itu terlihat di editor?** Buka `AM_Roll`. Panel track di kiri-bawah daftar
+> `… (DefaultGroup)` → baris **`DefaultGroup:DefaultSlot`**. Itu slot-nya. Nama setelah titik dua
+> (`DefaultSlot`) **harus sama** dengan nama node `Slot 'DefaultSlot'` di Anim Graph (`BP_A_Locomotion`).
+> Kalau barisnya bernama lain (mis. `DefaultGroup:Foo`), ganti nama node Slot di Anim Graph jadi `Foo`
+> — montage dan Anim Graph hanya cocok kalau namanya identik.
+
+🔍 **CEK (Bagian A):** Di folder `FIKIFOW_Souls_Locomotions` sekarang ada aset baru `AM_Roll`.
+Buka `AM_Roll`: preview karakter berguling, ada track **`DefaultGroup:DefaultSlot`**, dan
+**Enable Auto Blend Out** tercentang di panel **Asset Details**.
+
+> ℹ️ **INFO:** Montage disimpan di folder yang sama dengan animasinya supaya gampang dicari. Yang
+> penting bukan foldernya, tapi **Slot Name harus `DefaultSlot`** — kalau beda, montage tidak akan
+> pernah diputar oleh `Slot 'DefaultSlot'` di Anim Graph.
+
+> **Bagian B — graph (poin 2–4), dikerjakan di EventGraph `BP_P_MrVictim`**
+>
+> ✅ **Status proyek:** semua node sudah dipasang; pin `IsRolling` pada `Set IsRolling` di jalur
+> `IA_Dodge` pernah tertinggal `false` dan sudah diperbaiki jadi `true` lewat MCP (compile & save
+> sukses).
 
 2. **Buat node event `IA_Jump`** (klik kanan → `IA_Jump` → **EnhancedInputAction IA_Jump**),
    lalu sambungkan **pin `Triggered`**:
@@ -436,11 +594,27 @@ Action Value → VSize 2D → Branch (> 1.0)
 
 ```
 [EnhancedInputAction IA_Dodge]
-   └─ Triggered ──► Branch (IsRolling == false)
-          ├─ Set IsRolling = true
-          ├─ Play Anim Montage (AM_Roll)
-          └─ Set Timer by Function Name "FinishRoll"
-                Time = Montage Length
+   └─ Triggered ──► Branch (Condition = Get IsRolling)
+          ├─ then : (biarkan kosong) — sedang roll, input diabaikan
+          └─ else : Set IsRolling = true
+                    └─ Play Anim Montage (AM_Roll)
+                       └─ Set Timer by Function Name "FinishRoll"
+                             Time = ReturnValue dari Play Anim Montage
+```
+
+> ℹ️ **INFO — dua cara yang sama benarnya:** `Branch` bisa memakai `Get IsRolling` langsung lalu
+> kerja roll ditaruh di pin **`else`** (ini yang dipakai di proyek sekarang), atau ditambah
+> `NOT Boolean` lalu kerja roll ditaruh di pin **`then`**. Pilih satu, jangan dua-duanya.
+>
+> ⚠️ **Yang tidak boleh salah:** pin **`IsRolling`** di node `Set IsRolling` **harus `true`**.
+> Kalau `false`, `IsRolling` tidak pernah bernilai true sehingga (a) gate `IA_Move` dari Langkah 10
+> tidak pernah aktif → karakter masih bisa jalan sambil roll, dan (b) Branch di atas selalu masuk
+> `else` → roll bisa di-spam tanpa jeda. Yang mengembalikan ke `false` adalah fungsi `FinishRoll`.
+>
+> ℹ️ **INFO:** `Time` pada `Set Timer by Function Name` disambungkan ke **`ReturnValue` milik
+> `Play Anim Montage`** (berisi panjang montage dalam detik), bukan angka manual — jadi kalau durasi
+> montage diubah, timer ikut menyesuaikan.
+
 ```
 
 4. Buat fungsi `FinishRoll` (di My Blueprint → Functions) yang isinya hanya:
@@ -529,21 +703,29 @@ daripada puluhan state transition.
 | Karakter teleport / loncat posisi di preview Blend Space | Root bone animasi berjalan, `Force Root Lock` masih mati | **Langkah 1B** — bulk set Force Root Lock ✓, jangan aktifkan Enable Root Motion |
 | Karakter balik ke titik awal tiap akhir animasi | `Loop = false` pada Idle/Walk/Run | Langkah 1B — set Loop ✓ untuk locomotion, biarkan mati untuk Jump/Roll |
 | Node `IA_Walk` / `IA_Sprint` tidak muncul saat dicari | Input Action belum masuk `IMC_Default`, atau `Context Sensitive` masih aktif | Langkah 8 + matikan Context Sensitive, lalu cari lagi |
+| Pin `ActionValue` di `IA_Sprint` merah, node lain biru/hijau | Bukan error — warna pin = tipe data. `IA_Sprint` Value Type **Digital (bool)** → pin Boolean (merah) | Tidak perlu diperbaiki. Cek hanya tulisan `ERROR!` / Compiler Results |
 | Bingung "buat event" maksudnya apa | Istilah `EnhancedInputAction <Nama>` belum dijelaskan | Lihat **Istilah yang paling sering bikin bingung** di awal dokumen |
 | `Set IsWalking` merah / menyasar `/BP_A_Locomotion_C` | Variabel diambil dari AnimBP lewat Content Browser | Langkah 9 poin 1: buat variabel Bool di `BP_P_MrVictim`, pakai node kategori `Locomotion` |
 | `Set Max Walk Speed` merah karena `self` kosong | Target CharacterMovement belum diisi | Langkah 9 poin 5: `Get CharacterMovement.CharacterMovement` → pin `self` |
 | Warning *"Set IsWalking was pruned because its Exec pin is not connected"* | Ada node `Set IsWalking` sisa/exec kosong di bagian Sprint | Hapus node itu; di `Completed` pakai `Set IsSprinting(false)` (Langkah 10 poin 5) |
 | `Branch.Condition` kosong | `Get IsWalking` belum dihubungkan lewat `NOT Boolean` | Langkah 10 poin 2: `GetIsWalking → NOT → Branch.Condition` |
 | `Cast To BP_P_MrVictim` merah `ERROR!` | Pin **Object** kosong; hanya pin putih yang tersambung | Langkah 5 poin 3: `TryGetPawnOwner.ReturnValue` → `Cast.Object` |
-| Node `VSize 2D` tidak ditemukan | Di proyek ini node yang tersedia bernama `VectorLengthXY` | Langkah 5 poin 5: pakai **Vector Length XY** |
+| Node `VSize 2D` tidak ditemukan | Beda konteks: Langkah 5 pakai Velocity (`Vector` 3D), Langkah 10 pakai `Vector2D` | Langkah 5: **VectorLengthXY**; Langkah 10: **Vector2DLength** |
 | T-pose | Animation Mode bukan Use Animation Blueprint | Kembali ke Langkah 6 |
+| Menu **Create → Create Anim Montage** tidak muncul | Yang diklik bukan AnimSequence (mis. area kosong, folder, atau Skeleton) | Klik kanan tepat di file `Anim_Player_Rolling` di Content Browser; atau pakai **Create Asset → Create Anim Montage** di Animation Editor |
+| Bingung `Anim_Player_Rolling` ada di mana | Letaknya di `Content/3D_Animations/FIKIFOW_Souls_Locomotions/` | Content Browser → **All → Content → 3D_Animations → FIKIFOW_Souls_Locomotions**, atau ketik namanya di kotak **Search** |
+| Dialog **Pick a Path** tidak muncul setelah buat montage | Montage langsung tersimpan di folder aset sumber | Cek Content Browser di folder `FIKIFOW_Souls_Locomotions`; kalau tidak ada, ulangi dengan klik kanan file animasinya |
+| Roll tidak terlihat / karakter balik ke pose jalan | Nama slot di montage beda dengan node `Slot` di Anim Graph, atau node Slot belum ada | Samakan nama: track montage `DefaultGroup:DefaultSlot` ↔ node `Slot 'DefaultSlot'` di `BP_A_Locomotion` (Langkah 4) |
+| Nama aset montage jadi `Anim_Player_Rolling_Montage` | Unreal menamai otomatis dari AnimSequence-nya | Klik aset di Content Browser → **F2** → `AM_Roll` → Enter |
+| Roll bisa di-spam / karakter masih bisa jalan saat roll | Pin `IsRolling` di node `Set IsRolling` (jalur `IA_Dodge`) masih `false` | Ubah jadi `true`; fungsi `FinishRoll` yang mengembalikannya ke `false` saat montage selesai |
+| `Play Anim Montage` tidak menemukan `AM_Roll` | Montage belum di-compile/disimpan, atau Slot Name kosong | Save montage, compile `BP_P_MrVictim`, cari lagi di dropdown |
 | Blend Space diam | `Speed` tidak terisi | Cek Cast di Langkah 5 |
 | Walk tidak aktif | `IA_Walk` belum di IMC | Langkah 8 |
 | Hold Space tidak lari | Trigger Hold belum ada | Langkah 7 |
 | Tap Space tidak roll | Trigger Tap belum ada / `IsRolling` masih true | Langkah 7 + cek `FinishRoll` |
 | Sprint + Roll bareng | Threshold beda | Samakan `0.2` |
 | Jump tidak jalan | `IsSprinting` false | Lari dulu |
-| Roll tapi meluncur | `AddMovementInput` tidak di-gate | Langkah 10 poin 3 |
+| Roll tapi meluncur | `AddMovementInput` tidak di-gate, atau Branch-nya salah tempat | Langkah 10 poin 7 — Branch `IsRolling` dipasang di node **`IA_Move`**, bukan `IA_Sprint` |
 | Jalan saat diam | `Speed` dari input, bukan Velocity | Langkah 5 |
 | W+D cepat | Clamp belum ada | Langkah 10 poin 2 |
 | Gamepad sedikit jadi penuh | Normalize tanpa Branch | Langkah 10 poin 2 |
@@ -579,6 +761,13 @@ daripada puluhan state transition.
 | 2026-12-08 | 2 | **Perjelas istilah "buat event":** ditambahkan glosarium `EnhancedInputAction <Nama>` + tabel pin `Started/Triggered/Completed`, Langkah 9–11 ditulis pin-demi-pin, troubleshooting node IA tidak muncul. |
 | 2026-12-08 | 2 | **Langkah 9 diperbaiki via MCP:** `Set IsWalking` sebelumnya menyasar AnimBP (`/BP_A_Locomotion_C`) dan `Set Max Walk Speed` punya `self` kosong. Dibuat 3 variabel Bool di `BP_P_MrVictim`, node `Set IsWalking` diganti ke kategori `Locomotion`, ditambah `Get CharacterMovement → self`. Compile & save sukses. |
 | 2026-12-08 | 2 | **Langkah 10 diperbaiki via MCP:** dihapus node `Set IsWalking` yatim (penyebab warning *pruned*), ditambahkan `Get IsWalking → NOT Boolean → Branch.Condition`, serta `Get CharacterMovement → self` pada node 600/400. Compile & save sukses. Dokumen Langkah 10 kini memuat langkah CharacterMovement & kondisi Branch. |
+| 2026-12-08 | 2 | **Bug diperbaiki lewat MCP:** pin `IsRolling` pada node `Set IsRolling` di jalur `IA_Dodge` diubah `false` → `true` (`SetPinValue`), lalu `CompileBlueprint` + `SaveAsset` sukses. Ditambahkan baris status di Bagian B Langkah 11. |
+| 2026-12-08 | 2 | **Langkah 11 poin 3 diperjelas setelah audit MCP:** flowchart `IA_Dodge` ditulis sesuai wiring nyata (`Branch` → **`else`** → roll), ditambahkan INFO dua cara setara (`else` vs `NOT` + `then`), peringatan `Set IsRolling` **harus `true`**, penjelasan `Time` timer = `ReturnValue` dari `Play Anim Montage`, dan 1 baris troubleshooting baru. |
+| 2026-12-08 | 2 | **Langkah 11 poin 1 disesuaikan dengan UE 5.9 nyata:** Unreal menamai montage otomatis `<AnimName>_Montage` (jadi harus di-rename `AM_Roll` via **F2**), dan slot **sudah otomatis ada** sebagai track `DefaultGroup:DefaultSlot` — tidak ada field `Slot Name` yang perlu diisi. Ditambahkan cara menemukan slot di editor + syarat nama slot harus sama dengan node Slot di Anim Graph. |
+| 2026-12-08 | 2 | **Langkah 11 poin 1 ditulis ulang untuk pemula:** ditambahkan lokasi persis `Anim_Player_Rolling` (`Content/3D_Animations/FIKIFOW_Souls_Locomotions/`), tabel pembeda **AnimSequence vs Anim Montage**, penjelasan kenapa Roll memakai Montage (bukan State Machine), urutan 9 sub-langkah pembuatan `AM_Roll` (klik kanan → Create → Create Anim Montage, Pick a Path, nama `AM_Roll`, set `Slot Name = DefaultSlot`, `Enable Auto Blend Out`), serta 5 baris troubleshooting montage. |
+| 2026-12-08 | 2 | **Klarifikasi lokasi node di Langkah 10:** ditambahkan tabel pembagian "poin mana di node mana". Poin 1–5 di `EnhancedInputAction IA_Sprint`; poin 6 (clamp diagonal) dan 7 (gate `IsRolling`) di `EnhancedInputAction IA_Move`. Ditambahkan penjelasan kenapa gate tidak boleh di `IA_Sprint`. |
+| 2026-12-08 | 2 | **Warna pin dijelaskan + Langkah 10 dilengkapi via MCP:** pin `ActionValue` merah di `IA_Sprint` ternyata wajar (`Value Type = Digital`, jadi bertipe Boolean). Ditambahkan tabel warna pin di glosarium. Gate yang belum ada dipasang: `IA_Move.Triggered → Branch(!IsRolling) → Add Movement Input` (Langkah 10 poin 7). Compile & save sukses. |
+| 2026-12-08 | 2 | **Clamp diagonal dipasang via MCP & dokumentasi diperjelas:** `VSize 2D` tidak ada di proyek. Dipakai `Vector2DLength → Min(Float, B=1.0) → SafeDivide → Multiply(ActionValue, faktor) → Break Vector 2D`. Input analog gamepad tetap dipertahankan. |
 
 ### Langkah berikutnya (Milestone 3)
 
