@@ -111,6 +111,12 @@ Yang **belum** ada (dan memang bukan Milestone 1): animasi, lompat, sprint, roll
 
 > Semua nama mengikuti `AGENTS.md` Bagian 4. Jangan memakai nama seperti `NewBlueprint2`.
 >
+> **Path aktual di proyek saat ini:** `BP_P_MrVictim` ada di `Content/Blueprints/BP_Characters/`,
+> `BP_GM_Souls` di `Content/Blueprints/BP_GameMode/`, `BP_PlayerController_Souls` dan
+> `BP_PlayerCameraManager_Souls` di `Content/Blueprints/BP_PlayerController/`, dan seluruh aset input
+> di `Content/InputActions/`. Nama di tabel di atas adalah target penamaan `AGENTS.md`; gunakan path
+> aktual ini saat membuka aset di editor.
+>
 > **Basis struktur Content Browser saat ini:** `Content/3D_Model/Characters/` (aset karakter/Skeletal Mesh), `Content/3D_Animations/FIKIFOW_Souls_Locomotions/` (aset animasi locomotion Souls-like), `Content/Blueprints/`, dan `Content/Levels/`. Folder `Content/Input/` dibuat pada Langkah 7 saat mulai membuat aset Enhanced Input.
 
 ---
@@ -293,6 +299,12 @@ Klik komponen **SpringArm**, atur di panel **Details**:
 | **Probe Size** | `12` | Radius deteksi dinding |
 | **Probe Channel** | `Camera` | Channel tabrakan khusus kamera (default) |
 | **Do Collision Test** | **checked** | (nama lama: *Do Collision Test*) |
+
+> **WAJIB — jangan sampai terlewat:** `Use Pawn Control Rotation` harus **checked**. Kalau tidak,
+> SpringArm memakai rotasi **actor** (bukan Controller). Gejalanya khas: mouse seolah tidak memutar
+> kamera, kamera hanya berubah saat karakter berbelok karena berjalan; dan WASD terasa salah arah
+> setelah karakter berputar (mis. `D` tampak ke kiri). Ini sudah diverifikasi lewat MCP di proyek ini
+> dan diperbaiki dengan menyetel properti itu ke `True` pada `BP_P_MrVictim`.
 
 ### 5.2 Camera
 
@@ -771,6 +783,11 @@ terpusat dan sesuai arsitektur Souls-like nanti (respawn di bonfire).
 
 3. Jika semua sesuai, **Save All** (Ctrl+Shift+S).
 
+> **Kalau ujian pertama gagal, cek ini dulu sebelum menyalahkan graph input:**
+> mouse tidak memutar kamera / kamera hanya berubah saat jalan / `D` terasa ke kiri → buka
+> `BP_P_MrVictim` → **SpringArm** → pastikan **Use Pawn Control Rotation = checked**, Compile, lalu
+> ulangi PIE. Ini penyebab yang sudah teramati di proyek ini dan diperbaiki lewat MCP.
+
 ---
 
 ## Bedah Node: "The Why"
@@ -899,6 +916,8 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 
 | Gejala | Penyebab paling mungkin | Solusi |
 |---|---|---|
+| Mouse tidak memutar kamera; kamera hanya berubah saat karakter jalan | **SpringArm `Use Pawn Control Rotation` = false** → kamera mengikuti rotasi actor, bukan Control Rotation | Centang `Use Pawn Control Rotation` di komponen SpringArm, Compile & Save |
+| WASD terasa salah arah (mis. `D` ke kiri) setelah karakter berputar | Movement memakai Control Rotation, tapi kamera memakai rotasi actor → dua ruang koordinat berbeda | Sama: aktifkan `Use Pawn Control Rotation` agar kamera dan movement sama-sama pakai Control Rotation |
 | Node `Get Player Controller` tidak muncul di pencarian | `Context Sensitive` masih tercentang, klik kanan di atas node, atau kata kunci memakai spasi | Klik kanan di area kosong, matikan `Context Sensitive`, ketik `getplayercontroller` |
 | Node `Get Player Controller` punya pin `Target` / tulisan *Target is Player State* | Varian node salah (dari PlayerState) | Pakai varian **Target is Gameplay Statics**, yang punya pin `Player Index = 0` |
 | Karakter sama sekali tidak bergerak | `IMC_Default` belum di-*Add Mapping Context*, atau `BP_MrVictim` bukan pawn yang di-spawn | Cek Langkah 8 & 11; pastikan `Default Pawn Class` di GameMode benar |
@@ -945,6 +964,7 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 | 2026-12-07 | 1 | Penyesuaian UE 5.9 & struktur Content Browser: menambahkan catatan `bGenerateNaniteFallbackMeshes=True` di Langkah 1 untuk mencegah warning viewport saat Nanite mati, serta menyelaraskan basis folder `Content/3D_Model/Characters/`, `Content/Blueprints/`, dan `Content/Levels/`. |
 | 2026-12-07 | 1 | **Koreksi Langkah 7:** UE 5.9 tidak menyediakan panel `Mappings` di editor Input Action. Semua key binding + modifier (W/A/S/D, Mouse XY, Space) dipindahkan ke panel **Mappings** milik `IMC_Default` (7.5). `IA_Move` cukup berisi `Value Type = Axis2D` dan `Consume Input`. |
 | 2026-12-07 | 1 | **Koreksi Langkah 5.3 & 7.6:** `View Pitch Min/Max` bukan properti `PlayerController` melainkan `PlayerCameraManager` (diverifikasi dari API UE 5.9). Ditambahkan aset `BP_PlayerCameraManager_Souls`, dipilih lewat *Player Camera Manager Class* di `BP_PlayerController_Souls`. |
+| 2026-12-07 | 1 | **Perbaikan PIE via MCP:** SpringArm `BP_P_MrVictim` memiliki `Use Pawn Control Rotation = False`, menyebabkan mouse tidak memutar kamera dan WASD terasa salah arah (`D` ke kiri). Properti diset `True` lewat `SubobjectDataSubsystem` dan disimpan; diverifikasi di PIE dengan `use_pawn_control_rotation=True`. Dokumen diperbarui dengan gejala & langkah cek cepat. |
 | 2026-12-07 | 1 | **Penyesuaian Input & Rencana Locomotion Milestone 2:** `IA_Jump` dipindah ke `Middle Mouse Button` (karena `Space Bar` dicadangkan untuk Sprint Hold & Dodge/Roll Tap ala Dark Souls). Menambahkan referensi folder animasi `/Game/3D_Animations/FIKIFOW_Souls_Locomotions` dan spesifikasi detail Milestone 2 (Walk `ALT+WASD` 1 animasi + disable running, Base/Run speed tuning, Jump saat lari, dan Dodge/Rolling). |
 
 ### Langkah berikutnya (Milestone 2)
