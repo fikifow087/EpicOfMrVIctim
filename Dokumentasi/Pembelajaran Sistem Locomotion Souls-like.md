@@ -173,16 +173,21 @@ harus tetap di tempatnya; hanya pose kaki/tangan yang berubah. Tidak ada loncata
 | Titik (Direction, Speed) | Animasi |
 |---|---|
 | (0, 0) | `Anim_Player_Cowok_Idle` |
-| (0, 300) | `Anim_Player_Cowok_Jalan_Ke_Depan` |
-| (0, 600) | `Anim_Player_Cowok_Lari_Ke_Depan` |
-| (+45, 600) | `Anim_Player_Cowok_Lari_Ke_Depan_Miring_Kanan` |
-| (−45, 600) | `Anim_Player_Cowok_Lari_Ke_Depan_Miring_Kiri` |
-| (+90, 600) | `Anim_Player_Cowok_Lari_Samping_Kanan` |
-| (−90, 600) | `Anim_Player_Cowok_Lari_Samping_Kiri` |
-| (+135, 600) | `Anim_Player_Cowok_Lari_Ke_Belakang_Miring_Kanan` |
-| (−135, 600) | `Anim_Player_Cowok_Lari_Ke_Belakang_Miring_Kiri` |
-| (+180, 600) | `Anim_Player_Cowok_Lari_Ke_Belakang` |
-| (−180, 600) | `Anim_Player_Cowok_Lari_Ke_Belakang` |
+| (0, 110) | `Anim_Player_Cowok_Jalan_Ke_Depan` |
+| (0, 510) | `Anim_Player_Cowok_Lari_Ke_Depan` |
+| (+45, 510) | `Anim_Player_Cowok_Lari_Ke_Depan_Miring_Kanan` |
+| (−45, 510) | `Anim_Player_Cowok_Lari_Ke_Depan_Miring_Kiri` |
+| (+90, 510) | `Anim_Player_Cowok_Lari_Samping_Kanan` |
+| (−90, 510) | `Anim_Player_Cowok_Lari_Samping_Kiri` |
+| (+135, 510) | `Anim_Player_Cowok_Lari_Ke_Belakang_Miring_Kanan` |
+| (−135, 510) | `Anim_Player_Cowok_Lari_Ke_Belakang_Miring_Kiri` |
+| (+180, 510) | `Anim_Player_Cowok_Lari_Ke_Belakang` |
+| (−180, 510) | `Anim_Player_Cowok_Lari_Ke_Belakang` |
+
+> ℹ️ **INFO:** angka `Speed` di tabel ini **bukan pilihan selera** — nilainya = kecepatan alami
+> animasinya (perpindahan badan per siklus ÷ durasi clip). Walk: 140 cm ÷ 1,333 s ≈ **105 cm/s**
+> (dipakai **110**), Run: 1.287 cm ÷ 2,53 s ≈ **508 cm/s** (dipakai **510**). Kalau angka ini diubah
+> tanpa alasan, kaki akan selip (badan lebih cepat daripada langkah).
 
 5. **Save** (Ctrl+S).
 
@@ -595,11 +600,20 @@ Buka `AM_Roll`: preview karakter berguling, ada track **`DefaultGroup:DefaultSlo
 ```
 [EnhancedInputAction IA_Dodge]
    └─ Triggered ──► Branch (Condition = Get IsRolling)
-          ├─ then : (biarkan kosong) — sedang roll, input diabaikan
+          ├─ then : (biarkan kosong) — sedang dodge, input diabaikan
           └─ else : Set IsRolling = true
-                    └─ Play Anim Montage (AM_Roll)
-                       └─ Set Timer by Function Name "FinishRoll"
-                             Time = ReturnValue dari Play Anim Montage
+                    └─ Branch (Condition = Velocity XY > 10)
+                          ├─ then (sedang bergerak):
+                          │     Play Anim Montage (AM_Roll)
+                          │        └─ Set Ground Friction 0
+                          │             └─ Set Braking Deceleration Walking 0
+                          │                  └─ Launch Character (forward × 205)
+                          │                       └─ Set Timer "FinishRoll"
+                          │                             Time = ReturnValue AM_Roll
+                          └─ else (diam):
+                                Play Anim Montage (AM_DodgeMenunduk)
+                                   └─ Set Timer "FinishRoll"
+                                         Time = ReturnValue AM_DodgeMenunduk
 ```
 
 > ℹ️ **INFO — dua cara yang sama benarnya:** `Branch` bisa memakai `Get IsRolling` langsung lalu
@@ -758,6 +772,122 @@ friksi dikembalikan — rumus 300 cm / 1,47 s terbukti.
 
 ---
 
+## 🩹 Perbaikan 3 — Walk "aura farming" & dua tipe dodge (sudah diterapkan via MCP)
+
+> ℹ️ **INFO:** permintaan pemilik proyek: (1) walk (Hold Alt) masih terasa terlalu cepat dan
+> langkahnya tidak nyambung dengan animasi, (2) di Souls-like, Space saat **bergerak** = **roll**,
+> sedangkan Space saat **diam** = **evade/menunduk**. Dua-duanya sudah dipasang lewat MCP.
+
+### A. Kenapa Walk 300 terasa "ditarik"
+
+Sama seperti kasus lari sebelumnya: **kecepatan badan ≠ kecepatan langkah animasi**. Data aslinya:
+
+| Yang diukur | Nilai |
+|---|---|
+| Perpindahan `root` `Anim_Player_Cowok_Jalan_Ke_Depan` per siklus (data lama, sebelum di-nol-kan) | **140 cm** |
+| Panjang clip (`sequence length`) | **1,3333 s** |
+| Kecepatan alami animasi | 140 ÷ 1,3333 ≈ **105 cm/s** |
+| Speed yang dipakai sebelumnya | **300 cm/s** → hampir **3× lebih cepat** dari langkahnya = kaki selip |
+
+**Yang diubah:**
+
+| Aset / node | Sebelum | Sesudah | Alasan |
+|---|---|---|---|
+| Sample Walk di `BP_A_BS_Locomotion` | Speed = 300 | **110** | Sudah 1:1 dengan kecepatan alami animasi (105 cm/s, dibulatkan) |
+| `Set Max Walk Speed` di `IA_Walk → Started` (node `K2Node_VariableSet_3`) | 300 | **110** | Supaya badan bergerak sepelan langkahnya → tidak selip, terasa santai |
+| `Set Max Walk Speed` di `IA_Walk → Completed` | 510 | 510 (tidak berubah) | Lepas Alt kembali ke Jog |
+| Run (sample 510) & Sprint (600) | — | tidak berubah | Hanya Walk yang diminta dipelankan |
+
+> ⚠️ **Kalau mau mengubah lagi:** sample Walk di Blend Space **dan** `Set Max Walk Speed` di
+> `IA_Walk → Started` **harus angka yang sama**. Beda 50 saja sudah cukup untuk memunculkan blend
+> dua animasi lagi (gejala "tersendat" seperti kasus lari).
+>
+> ℹ️ **Kalau 110 terasa terlalu lambat** untuk rasa yang kamu mau, naikkan keduanya bersama, mis.
+> **160 / 160**. Yang dilarang cuma satu: mengubah speed tanpa mengubah sample.
+
+### B. Dua tipe dodge: roll vs menunduk
+
+**Aturannya:**
+
+| Kondisi saat Space ditap | Yang diputar | Ada dorongan kapsul? |
+|---|---|---|
+| Sedang bergerak (WASD biasa **atau** WASD + Space sprint) | `AM_Roll` | ✅ `Launch Character` forward × 205 |
+| Diam (kecepatan XY ≤ 10 cm/s) | `AM_DodgeMenunduk` | ❌ tidak ada (menunduk di tempat) |
+
+**Aset baru:**
+
+| Aset | Isi |
+|---|---|
+| `Anim_Player_DodgeMenunduk_WhileNotMoving` | animasi dodge menunduk, 18 frame, **0,6 s**, `Enable Root Motion` **mati** (in-place) |
+| `AM_DodgeMenunduk` | montage 0,6 s, slot `DefaultSlot` (sama dengan Anim Graph), `Enable Auto Blend Out` ✓ |
+
+**Node yang ditambahkan di EventGraph `BP_P_MrVictim` (jalur `IA_Dodge`):**
+
+| Node | Type ID | Keterangan |
+|---|---|---|
+| `Branch (Speed > 10)` | `Utilities|FlowControl|Branch` | ditaruh tepat **setelah** `Set Is Rolling = true` |
+| `Get Velocity` | `Transformation|GetVelocity` | kecepatan kapsul saat tombol ditap |
+| `Vector Length XY` | `Math|Vector|VectorLengthXY` | hanya kecepatan horizontal (jatuh tidak dihitung) |
+| `Greater (>)` | `Utilities|Operators|Greater(>)` | pembanding `B = 10.0` |
+| `Play Anim Montage` (kedua) | `Animation|PlayAnimMontage` | `AnimMontage` = `AM_DodgeMenunduk` |
+| `Set Timer by Function Name` (kedua) | `Utilities|Time|SetTimerbyFunctionName` | `FunctionName` = `FinishRoll`, `Time` ← `ReturnValue` montage |
+
+**Alur exec lengkap (yang terpasang sekarang):**
+
+```
+IA_Dodge.Triggered
+ └► Branch (Get IsRolling)                → else?
+      └► Set Is Rolling = true
+          └► Branch (Velocity XY > 10)
+               ├ then ─► Play Anim Montage AM_Roll
+               │           └► Set Ground Friction 0
+               │                └► Set Braking Deceleration Walking 0
+               │                     └► Launch Character (forward × 205, XYOverride ✓)
+               │                          └► Set Timer "FinishRoll"
+               └ else ─► Play Anim Montage AM_DodgeMenunduk
+                           └► Set Timer "FinishRoll"
+```
+
+**Kenapa `Velocity XY > 10`, bukan tombol WASD?** Karena yang menentukan tipe dodge adalah
+**badan benar-benar bergerak atau tidak**. Kalau memakai tombol, kasus "baru lepas WASD lalu langsung
+tap Space" akan salah masuk ke menunduk padahal badan masih meluncur. Angka 10 cm/s praktis berarti
+"diam", tapi sisa peluncuran tetap dihitung sebagai bergerak.
+
+**Kenapa dodge menunduk tidak memakai `Launch Character`?** Karena animasinya **di tempat** — tidak
+ada perpindahan yang perlu diimbangi. Kalau diberi launch, karakter akan meluncur ke depan sambil
+menunduk (aneh dan bisa menembus sudut). Kapsul memang harus diam di dodge tipe ini.
+
+> ⚠️ **Jangan hapus `FinishRoll` di jalur menunduk.** Timer itulah yang mengembalikan `Is Rolling` ke
+> `false`; tanpa itu input gerak (`IA_Move` di-gate `IsRolling`) terkunci selamanya.
+>
+> ℹ️ **INFO:** `FinishRoll` juga mengembalikan `Ground Friction` 8 dan `Braking Deceleration` 1800.
+> Di dodge menunduk nilainya memang sudah 8 / 1800, jadi tidak ada efek samping.
+
+**Cara membuat ulang secara manual (kalau mau mengulang sendiri):**
+
+1. Klik kanan `EnhancedInputAction IA_Dodge` → **Branch** baru, sisipkan setelah `Set Is Rolling`.
+2. Klik kanan → `Get Velocity` → **Vector Length XY** → **Greater (>)**; isi `B` = `10.0`.
+   Sambungkan `Greater.ReturnValue` → `Branch.Condition`.
+3. `Branch.then` → `Play Anim Montage` lama (`AM_Roll`). `Branch.else` → **Play Anim Montage** baru,
+   pilih `AM_DodgeMenunduk`.
+4. Setelah montage baru: **Set Timer by Function Name**, `FunctionName` = `FinishRoll`,
+   `Time` ← pin `ReturnValue` milik `Play Anim Montage` tersebut. `bLooping` = ✗.
+5. Compile `BP_P_MrVictim` + Save All.
+
+🔍 **CEK:** Diam → tap Space = menunduk di tempat (kamera diam, posisi tidak berubah).
+WASD → tap Space = roll ±3 m. Saat WASD + Space (sprint) → tap Space = tetap roll.
+
+**Hasil uji ber-instrumen (MCP, saat PIE):**
+
+| Yang diuji | Hasil |
+|---|---|
+| `AM_DodgeMenunduk` diputar lewat slot `DefaultSlot` | ✅ durasi terbaca **0,6 s**, montage aktif muncul di AnimInstance |
+| Kapsul saat montage menunduk berjalan | ✅ perpindahan **0,0 cm** (benar-benar di tempat) |
+| `Max Walk Speed` saat `IA_Walk` ditahan + `IA_Move` | ✅ bergerak **±141 cm dalam 1 detik** (±110 cm/s + ramp akselerasi), lalu kembali **510** setelah Alt dilepas |
+| Tap Space di PIE lewat input sintetis | ⚠️ **tidak bisa dipakai** — trigger `Tap` pada `IA_Dodge` tidak menyala untuk press lewat injeksi (start & release di tick yang sama). Jadi cabang `Velocity > 10` belum terbukti dari sisi agen; **yang perlu kamu tes sendiri** adalah tap Space sungguhan pakai keyboard |
+
+---
+
 ## ✅ Langkah 12 — Compile, test, ukur
 
 **KERJAKAN:**
@@ -769,7 +899,8 @@ friksi dikembalikan — rumus 300 cm / 1,47 s terbukti.
    - Alt + WASD → Walk pelan
    - Lepas Alt → Jog
    - Hold Space + WASD → Lari
-   - Tap Space → Roll
+   - Tap Space saat **diam** → dodge menunduk (tidak geser)
+   - Tap Space saat **WASD / sprint** → roll ±3 m
    - Hold Space + WASD lalu TAB → Lompat
 4. Catat angka **Game / Draw / GPU**. Target < 33 ms (atau < 16,7 ms untuk 60 FPS).
 
@@ -784,11 +915,12 @@ friksi dikembalikan — rumus 300 cm / 1,47 s terbukti.
 | Mode | Input | Speed | Animasi |
 |---|---|---|---|
 | Idle | — | 0 | `Anim_Player_Cowok_Idle` |
-| Walk | Hold Alt + WASD | 300 | `Anim_Player_Cowok_Jalan_Ke_Depan` |
+| Walk | Hold Alt + WASD | 110 | `Anim_Player_Cowok_Jalan_Ke_Depan` |
 | Base/Jog | WASD | 510 | 8 animasi Run (sample di 510) |
 | Run | Hold Space + WASD | 600 | 8 animasi Run |
 | Jump | Middle Mouse / TAB (dev) | — | Start + End |
-| Roll | Tap Space | — | `Anim_Player_Rolling` |
+| Roll | Tap Space **+ sedang bergerak** | — | `Anim_Player_Rolling` (digulir ke depan ±300 cm) |
+| Dodge menunduk | Tap Space **+ diam** | — | `Anim_Player_DodgeMenunduk_WhileNotMoving` (di tempat) |
 
 Blend Space 2D mengubah `Speed` + `Direction` jadi satu pose dengan interpolasi — lebih murah
 daripada puluhan state transition.
@@ -807,7 +939,7 @@ daripada puluhan state transition.
 
 ## Alur Logika (Flow) (INFO)
 
-**Exec Walk:** Started → `IsWalking=true` → Speed 300 → Completed → false → 510.
+**Exec Walk:** Started → `IsWalking=true` → Speed **110** → Completed → false → 510.
 
 **Exec Sprint:** Triggered → Branch !Walking → Speed 600 → Completed → 510.
 
@@ -815,7 +947,9 @@ daripada puluhan state transition.
 
 **Exec Jump:** Triggered → Branch IsSprinting → Jump.
 
-**Exec Roll:** Triggered → Branch !IsRolling → montage → Timer → `FinishRoll`.
+**Exec Dodge:** Triggered → Branch (IsRolling == false) → `Set IsRolling=true` → **Branch (kecepatan XY > 10?)**
+- **gerak (then):** `AM_Roll` → friksi 0 → braking 0 → `Launch Character` (forward × 205) → Timer `FinishRoll`
+- **diam (else):** `AM_DodgeMenunduk` → Timer `FinishRoll` (tanpa launch, tanpa ubah friksi)
 
 **Data ke AnimBP:** Velocity → VSize2D → `Speed`; Direction = 0 → Blend Space → Slot → Output Pose.
 
@@ -840,6 +974,10 @@ daripada puluhan state transition.
 | Semua animasi terasa **teleport / tidak terkunci** | Setiap clip menggeser badan lalu men-snap balik saat loop | **Perbaikan Root Motion** di bawah — semua clip locomotion dibuat benar-benar in-place |
 | Animasi lari **tersendat-sendat** saat WASD saja (tanpa Spasi) | Speed dasar 400 jatuh di tengah dua sample berbeda (Walk 300 & Run 600) → dua siklus kaki di-blend tanpa fase sama | **Perbaikan Root Motion 2** — sample Run dipindah ke 510 dan Speed dasar dinaikkan ke 510 supaya 100% satu animasi |
 | Roll sudah tidak geser, tapi **karakter tidak maju** | Bone root skeleton ini bernama `SKM_Manny_Simple`, bukan `root`; root motion dari track `root` diabaikan engine | **Perbaikan Root Motion 2** — dorongan roll dipindah ke Character Movement (`Launch Character`), animasi dibuat in-place |
+| Walk (Hold Alt) **kakinya selip / langkah tidak sesuai kecepatan** | Speed Walk 300 padahal kecepatan alami animasi walk hanya ±105 cm/s | **Perbaikan 3** — sample Walk jadi **110** dan `Set Max Walk Speed` di `IA_Walk → Started` juga **110** (dua angka harus sama) |
+| Tap Space saat **diam** malah roll | Belum ada Branch pembeda, atau ambang kecepatannya 0 sehingga sisa peluncuran pun dianggap diam | **Perbaikan 3** — Branch `Velocity XY > 10`: di atas 10 = roll, di bawah = menunduk |
+| Dodge menunduk tapi **karakter meluncur** | Jalur menunduk ikut mengeksekusi `Launch Character` | **Perbaikan 3** — `Launch Character` hanya di cabang `then` (roll); cabang `else` cuma montage + timer |
+| Animasi menunduk **tidak keluar** saat diam | `AM_DodgeMenunduk` belum ada / slot-nya bukan `DefaultSlot` / montage belum di-save | Cek aset `AM_DodgeMenunduk` di `Content/3D_Animations/FIKIFOW_Souls_Locomotions/`, track `DefaultGroup:DefaultSlot`, lalu Save + compile BP |
 | Karakter balik ke titik awal tiap akhir animasi | `Loop = false` pada Idle/Walk/Run | Langkah 1B — set Loop ✓ untuk locomotion, biarkan mati untuk Jump/Roll |
 | Node `IA_Walk` / `IA_Sprint` tidak muncul saat dicari | Input Action belum masuk `IMC_Default`, atau `Context Sensitive` masih aktif | Langkah 8 + matikan Context Sensitive, lalu cari lagi |
 | Pin `ActionValue` di `IA_Sprint` merah, node lain biru/hijau | Bukan error — warna pin = tipe data. `IA_Sprint` Value Type **Digital (bool)** → pin Boolean (merah) | Tidak perlu diperbaiki. Cek hanya tulisan `ERROR!` / Compiler Results |
@@ -884,9 +1022,12 @@ daripada puluhan state transition.
 - [ ] Mesh `BP_P_MrVictim` = Use Animation Blueprint → `ABP_MrVictim`.
 - [ ] `IA_Walk`, `IA_Sprint`, `IA_Dodge`, `IA_Jump` terdaftar di `IMC_Default`.
 - [ ] Hold = Sprint, Tap = Roll, threshold sama `0.2`.
-- [ ] Speed Walk 300 / Base 510 / Sprint 600 sesuai sample Blend Space (sample Run di 510).
+- [ ] Speed **Walk 110** / Base 510 / Sprint 600 sesuai sample Blend Space (sample Walk 110, Run 510).
+- [ ] Walk: `Set Max Walk Speed` di `IA_Walk → Started` = **110** (sama dengan sample Walk).
 - [ ] `IsWalking` blokir Sprint; `IsSprinting` izinkan Jump; `IsRolling` blokir Move.
 - [ ] `AM_Roll` diputar via Slot dan `FinishRoll` mengembalikan `IsRolling=false`.
+- [ ] `IA_Dodge` bercabang: `Velocity XY > 10` → `AM_Roll` (+ Launch 205); ≤ 10 → `AM_DodgeMenunduk` (tanpa launch).
+- [ ] `AM_DodgeMenunduk` ada di folder animasi, slot `DefaultSlot`, `Enable Auto Blend Out` ✓.
 - [ ] Clamp diagonal bersyarat terpasang.
 - [ ] Tidak ada `Event Tick` gameplay baru.
 - [ ] PIE: Idle/Walk/Jog/Sprint/Jump/Roll berfungsi, `stat unit` < 33 ms.
@@ -914,6 +1055,7 @@ daripada puluhan state transition.
 | 2026-12-08 | 2 | **Clamp diagonal dipasang via MCP & dokumentasi diperjelas:** `VSize 2D` tidak ada di proyek. Dipakai `Vector2DLength → Min(Float, B=1.0) → SafeDivide → Multiply(ActionValue, faktor) → Break Vector 2D`. Input analog gamepad tetap dipertahankan. |
 
 | 2026-12-08 | 2 | **Perbaikan Root Motion 2 via MCP:** (a) lari tersendat saat WASD saja karena Speed dasar 400 berada di tengah sample Walk 300 / Run 600 → 9 sample Run di `BP_A_BS_Locomotion` dipindah ke **510** (kecepatan alami animasi ±508 cm/s), dua `Set Max Walk Speed` 400 → **510**, default `Max Walk Speed` 300 → **510**. (b) Roll tidak pernah memakai root motion karena bone root skeleton = `SKM_Manny_Simple` (bukan `root`) → `Anim_Player_Rolling` dibuat **in-place total**, dorongan dipindah ke `Launch Character` (forward × 205) dengan `Ground Friction`/`Braking Deceleration` 0 selama roll dan dikembalikan di `FinishRoll`. Compile `BS_UP_TO_DATE`, uji PIE: velocity 205 bertahan, kapsul bergerak 205 cm/detik. |
+| 2026-12-08 | 2 | **Perbaikan 3 via MCP — walk pelan & dua tipe dodge:** (a) `Anim_Player_Cowok_Jalan_Ke_Depan` panjangnya **1,333 s** dengan perpindahan 140 cm → kecepatan alami **105 cm/s**, jadi sample Walk di `BP_A_BS_Locomotion` dan `Set Max Walk Speed` pada `IA_Walk → Started` diturunkan **300 → 110** (kaki tidak selip, jalan terasa santai). (b) Dibuat `AM_DodgeMenunduk` dari `Anim_Player_DodgeMenunduk_WhileNotMoving` (0,6 s, slot `DefaultSlot`, auto blend out). Jalur `IA_Dodge` diberi Branch baru `Velocity XY > 10`: **bergerak → `AM_Roll`** (friksi 0 + `Launch Character` forward × 205 seperti sebelumnya), **diam → `AM_DodgeMenunduk`** (montage + timer `FinishRoll`, tanpa launch). Node baru: `GetVelocity`, `VectorLengthXY`, `Greater(>)`, `PlayAnimMontage` (dodge), `SetTimerByFunctionName` (dodge). Compile `BS_UP_TO_DATE`, semua aset disimpan. |
 
 ### Langkah berikutnya (Milestone 3)
 

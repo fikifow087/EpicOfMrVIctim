@@ -49,6 +49,7 @@ Animasi berikut dipasang pada **State Machine** di *Animation Blueprint* (bukan 
 * **Melayang (Jump Loop / Fall):** `Anim_Player_Cowok_Melayang.FBX`
 * **Mendarat (Landing):** `Anim_Player_Cowok_Landing.FBX`
 * **Berguling (Rolling / Dodge):** `Anim_Player_Cowok_Rolling.FBX` *(diputar via Anim Montage saat tombol Dodge ditekan)*
+* **Dodge Menunduk (diam):** `Anim_Player_DodgeMenunduk_WhileNotMoving` *(diputar via `AM_DodgeMenunduk` — hanya saat tombol Dodge ditekan ketika karakter diam)*
 
 ---
 
@@ -62,3 +63,7 @@ Animasi berikut dipasang pada **State Machine** di *Animation Blueprint* (bukan 
   * Minimum Axis Value: `0.0`
   * Maximum Axis Value: `600.0`
   * Grid Divisions: `2`
+
+> ℹ️ **Nilai sampel yang dipakai proyek sekarang:** Idle `0`, Walk **`110`**, Run **`510`**.
+> Angka ini = kecepatan alami animasinya (Walk 140 cm ÷ 1,333 s, Run 1.287 cm ÷ 2,53 s), supaya
+> kaki tidak selip saat karakter bergerak.
