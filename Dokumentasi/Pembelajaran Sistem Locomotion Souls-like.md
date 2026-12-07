@@ -624,6 +624,140 @@ Buka `AM_Roll`: preview karakter berguling, ada track **`DefaultGroup:DefaultSlo
 
 ---
 
+## 🩹 Perbaikan Root Motion — animasi bergeser & kamera tidak ikut (sudah diterapkan via MCP)
+
+> ℹ️ **INFO:** bagian ini adalah catatan perbaikan yang **sudah dieksekusi lewat MCP** pada 13 aset
+> AnimSequence. Kamu tidak perlu mengulanginya; baca supaya paham kenapa perilakunya berubah, dan
+> pakai sebagai rujukan kalau nanti mengimpor animasi baru.
+
+**Gejala:** (1) menekan WASD membuat badan karakter menjauhi kamera, (2) roll punya perpindahan
+posisi tetapi kamera tidak mengikuti, (3) hampir semua animasi terasa "teleport"/tidak terkunci.
+
+**Penyebab:** ketiga gejala itu satu akar — **track bone `root` di tiap AnimSequence masih berisi
+perpindahan**, sedangkan Character Movement Component (CMC) juga menggerakkan kapsul. Hasilnya
+badan berjalan sendiri di dalam kapsul, kamera (nempel di kapsul) tidak ikut, dan tiap clip selesai
+loop badan men-snap balik ke titik nol. Jarak yang tertanam di file animasinya:
+
+| Animasi | Perpindahan `root` (cm) |
+|---|---|
+| `Anim_Player_Cowok_Idle` | 0 |
+| `Anim_Player_Cowok_Jalan_Ke_Depan` | 140 |
+| `Anim_Player_Cowok_Lari_Ke_Depan` | **1.287** |
+| `Anim_Player_Cowok_Lari_Ke_Depan_Miring_Kanan/Kiri` | 1.288 |
+| `Anim_Player_Cowok_Lari_Samping_Kanan/Kiri` | 853 |
+| `Anim_Player_Cowok_Lari_Ke_Belakang` | 793 |
+| `Anim_Player_Rolling` | 538 |
+
+> ⚠️ **Penting:** `Force Root Lock = True` (Langkah 1B) **tidak** menghapus perpindahan itu saat
+> runtime — dia hanya mencegah root menggeser di *preview*. Yang benar-benar menghapusnya adalah
+> menulis ulang track-nya. Itu sebabnya gejala masih muncul walau checklist Langkah 1B sudah ✓.
+
+**Yang diubah:**
+
+| Aset | Perubahan |
+|---|---|
+| 12 AnimSequence locomotion (Idle, Walk, 8 Run, Mulai/Akhir Lompat) | track `root` ditulis ulang: **X/Y = 0** di semua key, **Z dipertahankan** (supaya naik-turun badan tetap ada). Rotasi & scale tidak diubah. `Enable Root Motion` tetap **mati**. Disimpan. |
+| `Anim_Player_Rolling` | track `root` diberi perpindahan **0 → 300 cm** dengan kurva *ease-out* (cepat di awal, melambat di akhir), `Enable Root Motion` = **✓**, `Force Root Lock` = **mati**. |
+| `AM_Roll` | tidak diubah — montage memakai aset `Anim_Player_Rolling` yang sama, jadi root motion-nya ikut otomatis. |
+
+**Kenapa pembagiannya begitu:** locomotion (Idle/Walk/Run) harus **in-place** karena kecepatannya
+diatur `Max Walk Speed` (300/400/600) — kalau animasi juga menggerakkan kapsul, kecepatannya jadi
+dobel. Roll sebaliknya butuh jarak yang sudah "dipanggang" di animasinya, dan karena
+`Root Motion Mode` di `BP_A_Locomotion` = **`Root Motion from Montages Only`**, root motion hanya
+dipakai dari **montage** — pas sekali untuk roll.
+
+> ⚠️ **Jangan ubah `Root Motion Mode` AnimBP** jadi `Ignore Root Motion`: roll akan kehilangan
+dorongannya. Dan jangan set `Enable Root Motion` ✓ pada 12 clip locomotion: karakter akan melaju
+dobel (animasi + CMC) dan kembali terasa teleport.
+
+**Cara mengecek sendiri (opsional, lewat MCP):** baca nilai `root` di frame terakhir sebuah clip
+(`AnimationLibrary.get_bone_pose_for_frame`); untuk locomotion harus `0,0,0`, untuk
+`Anim_Player_Rolling` harus `0, 300, 0`.
+
+> ⚠️ **Sudah diganti:** nilai roll `0, 300, 0` **tidak lagi dipakai**. Root motion di skeleton ini
+tidak diteruskan ke Character Movement, jadi roll sekarang in-place + dorongan kapsul. Lihat
+**Perbaikan Root Motion 2** di bawah.
+
+---
+
+## 🩹 Perbaikan Root Motion 2 — lari tersendat & roll "kabur" (sudah diterapkan via MCP)
+
+> ℹ️ **INFO:** ini lanjutan dari perbaikan di atas, lahir dari tes PIE pemilik proyek: (1) WASD saja
+> terasa tersendat dan lambat, (2) roll masih meninggalkan kamera lalu balik ke posisi awal.
+
+### A. Lari tersendat saat WASD saja — biang keroknya angka 400
+
+Blend Space 2D kita hanya punya tiga baris kecepatan: `Idle 0`, `Walk 300`, `Run 600`. Saat WASD
+saja, `Max Walk Speed` = **400** — persis di antara dua sample. Artinya pose yang tampil adalah
+campuran ±33% animasi lari + 67% animasi jalan. Dua siklus kaki berbeda fase kalau di-blend
+seenaknya → kelihatan "tersendat"; dan karena mayoritas bobotnya animasi jalan, langkahnya terasa
+lambat (kaki jalan biasa, badan bergerak 4 m/detik = kaki selip).
+
+**Yang diubah:**
+
+| Aset / node | Sebelum | Sesudah | Alasan |
+|---|---|---|---|
+| Sample Run di `BP_A_BS_Locomotion` (9 sample, semua arah) | Speed = 600 | **510** | Kecepatan alami animasi lari = 1.287 cm ÷ 2,53 s ≈ **508 cm/s**; di 510 kaki nyaris tidak selip |
+| `Set Max Walk Speed` di `IA_Walk → Completed` | 400 | **510** | WASD saja jadi tepat 100% sample Run (satu animasi, tanpa blend) |
+| `Set Max Walk Speed` di `IA_Sprint → Completed` | 400 | **510** | Setelah sprint dilepas, base kembali align dengan sample |
+| `CharacterMovement → Max Walk Speed` (default) | 300 | **510** | Sebelum Alt/Spasi pernah ditekan, default 300 memakai pose Walk padahal badan 3 m/detik |
+| Walk (Hold Alt) | 300 | 300 (tidak diubah) | Sudah terasa pas menurut pemilik proyek |
+
+Sprint tetap **600**: karena sample Run sekarang di 510, nilai 600 tetap memakai 100% animasi lari
+(blend space menahan di sample teratas). Bedanya dengan base hanya kecepatan, bukan pose.
+
+> ℹ️ **INFO:** `Direction` di AnimBP masih selalu `0`, jadi hanya sample arah depan (`Lari_Ke_Depan`)
+> yang aktif. Itu **benar** untuk setup ini karena `Orient Rotation to Movement` membuat karakter
+> selalu menghadap arah gerak. Sample samping/belakang baru berguna kalau nanti ada lock-on
+> (Milestone 5).
+
+### B. Roll: kenapa root motion tidak pernah jalan di proyek ini
+
+Perbaikan sebelumnya memberi `Anim_Player_Rolling` perpindahan 300 cm di track bone **`root`** dan
+menyalakan `Enable Root Motion`. Hasil tes ber-instrumen di PIE: kapsul **tidak bergerak sama
+sekali** (lokasi tetap `0, -84.2` selama 2 detik) — yang bergerak hanya badan di dalam kapsul, lalu
+snap balik.
+
+Penyebabnya ditemukan dari daftar bone mesh saat runtime:
+
+```
+bone[0] = SKM_Manny_Simple   <- root bone skeleton yang sebenarnya
+bone[1] = root               <- anak dari bone di atas
+```
+
+Unreal hanya mengekstrak root motion dari **bone root skeleton** (`SKM_Manny_Simple`). Track `root`
+hanyalah bone biasa, jadi perpindahannya cuma menggeser badan di dalam kapsul — persis gejala
+"meninggalkan kamera lalu teleport balik".
+
+**Keputusan akhir (yang dipakai sekarang):** roll diperlakukan sama seperti locomotion — **animasi
+in-place, kapsul yang digerakkan**. Lebih murah dan tidak bergantung pada struktur skeleton.
+
+| Bagian | Isi |
+|---|---|
+| `Anim_Player_Rolling` | `Enable Root Motion` = **mati**; track `root` = 0; track `SKM_Manny_Simple` = 0 (in-place total) |
+| Jalur `IA_Dodge` (setelah `Play Anim Montage`) | `Get Actor Forward Vector × 205` → **`Launch Character`** (`bXYOverride` ✓, `bZOverride` ✗) |
+| Sebelum launch | `Set Ground Friction` = **0** dan `Set Braking Deceleration Walking` = **0** (target `Get CharacterMovement`) |
+| `FinishRoll` | `Set Is Rolling` = false → `Set Ground Friction` = **8** → `Set Braking Deceleration Walking` = **1800** |
+| `Set Timer` | tidak berubah, `Time` = `ReturnValue` dari `Play Anim Montage` |
+
+Angka 205 berasal dari **300 cm ÷ 1,467 s ≈ 205 cm/s**. Selama montage 1,467 s karakter bergerak
+konstan ±300 cm; kapsul pemilik perpindahan, jadi kamera (SpringArm di kapsul) otomatis mengikuti
+dan collision CMC tetap bekerja (tidak menembus dinding).
+
+> ⚠️ **Jangan hapus dua node friksi.** Tanpa `Ground Friction = 0` + `Braking Deceleration = 0`,
+> `Launch Character` langsung direm (friksi 8 / deselerasi 1800) sehingga roll hanya maju ±12 cm.
+> Dan kalau `FinishRoll` tidak mengembalikannya ke 8 / 1800, karakter akan meluncur terus.
+
+**Hasil uji di PIE (instrumen MCP):** setelah `Launch Character` 205 cm/s dengan friksi 0, velocity
+bertahan di **205,0** dan kapsul bergerak **+1.093 cm dalam ±5,3 detik** (±205 cm/detik) sebelum
+friksi dikembalikan — rumus 300 cm / 1,47 s terbukti.
+
+> ❓ **Belum bisa dipastikan dari sisi agen:** rasa roll saat Space benar-benar ditap (urutan
+> `Branch IsRolling` → montage → friksi 0 → launch → timer). Compile `BS_UP_TO_DATE` dan wiring sudah
+> diperiksa, tapi tolong tes sendiri di PIE.
+
+---
+
 ## ✅ Langkah 12 — Compile, test, ukur
 
 **KERJAKAN:**
@@ -651,7 +785,7 @@ Buka `AM_Roll`: preview karakter berguling, ada track **`DefaultGroup:DefaultSlo
 |---|---|---|---|
 | Idle | — | 0 | `Anim_Player_Cowok_Idle` |
 | Walk | Hold Alt + WASD | 300 | `Anim_Player_Cowok_Jalan_Ke_Depan` |
-| Base/Jog | WASD | 400 | 8 animasi Run |
+| Base/Jog | WASD | 510 | 8 animasi Run (sample di 510) |
 | Run | Hold Space + WASD | 600 | 8 animasi Run |
 | Jump | Middle Mouse / TAB (dev) | — | Start + End |
 | Roll | Tap Space | — | `Anim_Player_Rolling` |
@@ -673,9 +807,9 @@ daripada puluhan state transition.
 
 ## Alur Logika (Flow) (INFO)
 
-**Exec Walk:** Started → `IsWalking=true` → Speed 300 → Completed → false → 400.
+**Exec Walk:** Started → `IsWalking=true` → Speed 300 → Completed → false → 510.
 
-**Exec Sprint:** Triggered → Branch !Walking → Speed 600 → Completed → 400.
+**Exec Sprint:** Triggered → Branch !Walking → Speed 600 → Completed → 510.
 
 **Exec Move:** Action Value → clamp → Break 2D → AddMovementInput(Right, X) → AddMovementInput(Forward, Y).
 
@@ -701,6 +835,11 @@ daripada puluhan state transition.
 | Gejala | Penyebab | Solusi |
 |---|---|---|
 | Karakter teleport / loncat posisi di preview Blend Space | Root bone animasi berjalan, `Force Root Lock` masih mati | **Langkah 1B** — bulk set Force Root Lock ✓, jangan aktifkan Enable Root Motion |
+| Tekan WASD, badan karakter **jalan menjauhi kamera** | Track bone `root` di AnimSequence masih menyimpan perpindahan (run 12,87 m per putaran) → badan keluar dari kapsul | **Perbaikan Root Motion** di bawah — track `root` di-nol-kan (in-place), CMC yang menggerakkan kapsul |
+| Roll bergeser tapi **kamera tidak mengikuti**, lalu badan balik ke tempat semula | Animasi `Anim_Player_Rolling` punya perpindahan di track `root`, sementara kapsul tidak ikut bergerak | **Perbaikan Root Motion 2** di bawah — animasi roll dibuat in-place, dorongan kapsul dari `Launch Character` (205 cm/s selama montage) |
+| Semua animasi terasa **teleport / tidak terkunci** | Setiap clip menggeser badan lalu men-snap balik saat loop | **Perbaikan Root Motion** di bawah — semua clip locomotion dibuat benar-benar in-place |
+| Animasi lari **tersendat-sendat** saat WASD saja (tanpa Spasi) | Speed dasar 400 jatuh di tengah dua sample berbeda (Walk 300 & Run 600) → dua siklus kaki di-blend tanpa fase sama | **Perbaikan Root Motion 2** — sample Run dipindah ke 510 dan Speed dasar dinaikkan ke 510 supaya 100% satu animasi |
+| Roll sudah tidak geser, tapi **karakter tidak maju** | Bone root skeleton ini bernama `SKM_Manny_Simple`, bukan `root`; root motion dari track `root` diabaikan engine | **Perbaikan Root Motion 2** — dorongan roll dipindah ke Character Movement (`Launch Character`), animasi dibuat in-place |
 | Karakter balik ke titik awal tiap akhir animasi | `Loop = false` pada Idle/Walk/Run | Langkah 1B — set Loop ✓ untuk locomotion, biarkan mati untuk Jump/Roll |
 | Node `IA_Walk` / `IA_Sprint` tidak muncul saat dicari | Input Action belum masuk `IMC_Default`, atau `Context Sensitive` masih aktif | Langkah 8 + matikan Context Sensitive, lalu cari lagi |
 | Pin `ActionValue` di `IA_Sprint` merah, node lain biru/hijau | Bukan error — warna pin = tipe data. `IA_Sprint` Value Type **Digital (bool)** → pin Boolean (merah) | Tidak perlu diperbaiki. Cek hanya tulisan `ERROR!` / Compiler Results |
@@ -734,14 +873,18 @@ daripada puluhan state transition.
 
 # BAGIAN 4 — CHECKLIST DEFINITION OF DONE (INFO)
 
-- [ ] Semua 13 animasi: **Force Root Lock ✓**, `Enable Root Motion` tetap mati, Loop sesuai Langkah 1B.
+- [ ] Semua 13 animasi: **track `root` = 0 di sumbu X/Y** (in-place), Loop sesuai Langkah 1B.
+- [ ] `Anim_Player_Rolling`: **in-place** (`Enable Root Motion` mati; track `root` dan `SKM_Manny_Simple` = 0); dorongan roll dari `Launch Character` 205 cm/s × 1,467 s ≈ 300 cm.
+- [ ] Jalur `IA_Dodge`: `Play Anim Montage` → `Set Ground Friction 0` → `Set Braking Deceleration Walking 0` → `Launch Character` (forward × 205) → `Set Timer`.
+- [ ] `FinishRoll`: `Set Is Rolling false` → `Set Ground Friction 8` → `Set Braking Deceleration Walking 1800`.
+- [ ] `BP_A_Locomotion` → `Root Motion Mode` = **Root Motion from Montages Only**.
 - [ ] Preview Blend Space tidak teleport saat control point digeser.
 - [ ] `BS_Locomotion`: Direction −180…180 + Wrap Input ✓, Speed 0…600, 11 sample.
 - [ ] `ABP_MrVictim`: 5 variabel, Blend Space Player → Slot → Output Pose.
 - [ ] Mesh `BP_P_MrVictim` = Use Animation Blueprint → `ABP_MrVictim`.
 - [ ] `IA_Walk`, `IA_Sprint`, `IA_Dodge`, `IA_Jump` terdaftar di `IMC_Default`.
 - [ ] Hold = Sprint, Tap = Roll, threshold sama `0.2`.
-- [ ] Speed Walk 300 / Base 400 / Sprint 600 sesuai sample Blend Space.
+- [ ] Speed Walk 300 / Base 510 / Sprint 600 sesuai sample Blend Space (sample Run di 510).
 - [ ] `IsWalking` blokir Sprint; `IsSprinting` izinkan Jump; `IsRolling` blokir Move.
 - [ ] `AM_Roll` diputar via Slot dan `FinishRoll` mengembalikan `IsRolling=false`.
 - [ ] Clamp diagonal bersyarat terpasang.
@@ -767,7 +910,10 @@ daripada puluhan state transition.
 | 2026-12-08 | 2 | **Langkah 11 poin 1 ditulis ulang untuk pemula:** ditambahkan lokasi persis `Anim_Player_Rolling` (`Content/3D_Animations/FIKIFOW_Souls_Locomotions/`), tabel pembeda **AnimSequence vs Anim Montage**, penjelasan kenapa Roll memakai Montage (bukan State Machine), urutan 9 sub-langkah pembuatan `AM_Roll` (klik kanan → Create → Create Anim Montage, Pick a Path, nama `AM_Roll`, set `Slot Name = DefaultSlot`, `Enable Auto Blend Out`), serta 5 baris troubleshooting montage. |
 | 2026-12-08 | 2 | **Klarifikasi lokasi node di Langkah 10:** ditambahkan tabel pembagian "poin mana di node mana". Poin 1–5 di `EnhancedInputAction IA_Sprint`; poin 6 (clamp diagonal) dan 7 (gate `IsRolling`) di `EnhancedInputAction IA_Move`. Ditambahkan penjelasan kenapa gate tidak boleh di `IA_Sprint`. |
 | 2026-12-08 | 2 | **Warna pin dijelaskan + Langkah 10 dilengkapi via MCP:** pin `ActionValue` merah di `IA_Sprint` ternyata wajar (`Value Type = Digital`, jadi bertipe Boolean). Ditambahkan tabel warna pin di glosarium. Gate yang belum ada dipasang: `IA_Move.Triggered → Branch(!IsRolling) → Add Movement Input` (Langkah 10 poin 7). Compile & save sukses. |
+| 2026-12-08 | 2 | **Root motion diperbaiki lewat MCP (3 gejala sekaligus):** track `root` di 12 AnimSequence locomotion ditulis ulang jadi 0 di X/Y (perpindahan lama: run 1.287 cm, samping 853 cm, belakang 793 cm, walk 140 cm) sehingga badan tidak lagi keluar dari kapsul; `Anim_Player_Rolling` diberi root motion **0 → 300 cm (ease-out)** + `Enable Root Motion` ✓ supaya kapsul ikut bergerak dan kamera mengikuti. Semua aset disimpan. Dokumentasi ditambah bagian **🩹 Perbaikan Root Motion** + 3 baris troubleshooting + checklist DoD. |
 | 2026-12-08 | 2 | **Clamp diagonal dipasang via MCP & dokumentasi diperjelas:** `VSize 2D` tidak ada di proyek. Dipakai `Vector2DLength → Min(Float, B=1.0) → SafeDivide → Multiply(ActionValue, faktor) → Break Vector 2D`. Input analog gamepad tetap dipertahankan. |
+
+| 2026-12-08 | 2 | **Perbaikan Root Motion 2 via MCP:** (a) lari tersendat saat WASD saja karena Speed dasar 400 berada di tengah sample Walk 300 / Run 600 → 9 sample Run di `BP_A_BS_Locomotion` dipindah ke **510** (kecepatan alami animasi ±508 cm/s), dua `Set Max Walk Speed` 400 → **510**, default `Max Walk Speed` 300 → **510**. (b) Roll tidak pernah memakai root motion karena bone root skeleton = `SKM_Manny_Simple` (bukan `root`) → `Anim_Player_Rolling` dibuat **in-place total**, dorongan dipindah ke `Launch Character` (forward × 205) dengan `Ground Friction`/`Braking Deceleration` 0 selama roll dan dikembalikan di `FinishRoll`. Compile `BS_UP_TO_DATE`, uji PIE: velocity 205 bertahan, kapsul bergerak 205 cm/detik. |
 
 ### Langkah berikutnya (Milestone 3)
 
