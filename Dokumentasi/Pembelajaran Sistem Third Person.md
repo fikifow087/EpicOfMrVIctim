@@ -501,30 +501,77 @@ Tanpa langkah ini, semua `EnhancedInputAction` tidak akan pernah terpicu — pen
 tidak jalan".
 
 1. Buka `BP_MrVictim` → tab **Event Graph**.
-2. Susun node berikut (tarik pin dari node sebelumnya untuk menyambung):
+2. **Jangan langsung mencari `Add Mapping Context` dari ruang kosong** (nanti `Target`-nya menjadi `self` dan tidak akan jalan). Ikuti urutan tarik-kabel berikut dengan **Context Sensitive = ON**:
+   - **a. Buat `Get Player Controller` yang benar:**
+     - Klik kanan di ruang kosong Event Graph → ketik `Get Player Controller`.
+     - **PENTING:** Pilih yang ada di kategori **Game** (di bawah node tertulis `Player Index [0]`), **BUKAN** yang bertuliskan `Target is Player State`!
+   - **b. Tarik `Get EnhancedInputLocalPlayerSubsystem`:**
+     - Klik dan **tarik kabel dari pin biru `Return Value`** milik `Get Player Controller` ke ruang kosong, lalu lepas.
+     - Di menu yang muncul, ketik `Enhanced Input Local Player Subsystem` → pilih **Get EnhancedInputLocalPlayerSubsystem** (pin `Player Controller` otomatis tersambung).
+   - **c. Tarik `Add Mapping Context`:**
+     - Klik dan **tarik kabel dari pin biru `Return Value`** milik `Get EnhancedInputLocalPlayerSubsystem` ke ruang kosong, lalu lepas.
+     - Ketik `Add Mapping Context` → pilih **Add Mapping Context** (pin `Target` otomatis tersambung, bukan `self`).
+     - Di node `Add Mapping Context`, ubah **Mapping Context** menjadi `IMC_Default`, biarkan **Priority** = `0`.
+   - **d. Sambungkan kabel EXEC (putih):**
+     - Tarik kabel putih dari **Event BeginPlay** ke pin putih masuk milik **Add Mapping Context**.
+
+Hasil akhirnya akan persis seperti diagram ini:
+
+**Kabel EXEC (putih) — hanya dua node:**
 
 ```
-[Event BeginPlay]
-      │ (exec putih)
-      ▼
-[Get Player Controller]           (pure, index 0)
-      │ Return Value (biru)
-      ▼
-[Get EnhancedInputLocalPlayerSubsystem]   (target: Player Controller)
-      │ Return Value
-      ▼
-[Add Mapping Context]
-      ├─ Target: (subsystem dari atas)
-      ├─ Mapping Context: IMC_Default
-      ├─ Priority: 0
-      └─ Options: (kosongkan)
+[Event BeginPlay] ──putih──► [Add Mapping Context]
 ```
 
-**Cara mencari node:** klik kanan di graph → ketik `Get Player Controller` → pilih yang **pure**
-(tidak punya pin exec putih). Untuk subsystem, ketik `EnhancedInputLocalPlayerSubsystem`.
+**Kabel DATA (biru) — ditarik berurutan dari bawah ke atas:**
+
+```
+[Get Player Controller]  (pure, Player Index = 0 — BUKAN Target is Player State)
+        │ Return Value
+        ▼
+[Get EnhancedInputLocalPlayerSubsystem]  ← Target otomatis terisi
+        │ Return Value
+        ▼
+[Add Mapping Context] ← Target otomatis terisi (bukan self)
+        ├─ Mapping Context: IMC_Default
+        ├─ Priority: 0
+        └─ Options: (kosongkan)
+```
+
+**Kenapa exec tidak lewat dua node pertama?** `Get Player Controller` dan
+`Get EnhancedInputLocalPlayerSubsystem` adalah node **pure** (ikon hijau) — **tidak punya pin exec
+putih sama sekali**. Keduanya dievaluasi otomatis saat `Add Mapping Context` dieksekusi dan menarik
+nilainya. Jadi sambungkan `Event BeginPlay` **langsung** ke `Add Mapping Context`, lalu isi pin
+`Target`-nya dari rantai data di atas. Memaksa menyambung pin putih ke node pure itu mustahil.
+
+**Cara mencari node:** klik kanan di **area graph kosong** (jangan di atas node/pin) → pada kotak
+pencarian yang muncul, **matikan `Context Sensitive`** bila masih tercentang → ketik
+`getplayercontroller` (tanpa spasi, paling aman).
+
+⚠️ **Pilih varian yang benar:** akan ada beberapa node bernama `Get Player Controller`. Lihat
+subtitle di bawah judul node:
+- ❌ `Target is Player State` — **jangan dipakai** (punya pin `Target` bertype PlayerState; `Self`
+  kamu adalah Character, jadi tidak cocok).
+- ✅ `Target is Gameplay Statics` — **yang benar**. Node ini punya pin **`Player Index`** (isi `0`)
+      dan `Return Value`, tanpa pin `Target` PlayerState.
+
+Untuk subsystem, ketik `EnhancedInputLocalPlayerSubsystem` dan pilih varian yang menerima
+**Player Controller** sebagai input (bukan varian tanpa input).
+
+> **Apa itu `Context Sensitive`?** Filter pada menu pembuatan node (aktif secara default). Saat
+> aktif, menu hanya menampilkan node yang **kompatibel dengan konteks saat ini** — misalnya kalau
+> kamu menarik pin putih `Event BeginPlay`, hanya node yang punya pin exec yang muncul; node murni
+> seperti `Get Player Controller` jadi tersembunyi. Mematikannya menampilkan semua node (termasuk
+> yang belum tentu cocok), sehingga lebih mudah mencari node berdasarkan nama. Ini hanya filter UI,
+> bukan pengaturan engine — tidak mengubah cara game berjalan.
+>
+> Kalau kotak pencarian tetap kosong: coba kata kunci tanpa spasi, atau tekan **Ctrl+F** / tombol
+> **Find** di toolbar. Pesan *"Graph is not editable"* di panel Details saat graph background dipilih
+> adalah normal dan bukan penyebabnya — kotak pencarian yang muncul membuktikan graph bisa diedit.
 
 **Alternatif jika node subsystem tidak muncul:** `Get Player Controller` → `Get Local Player` →
-`Get Subsystem` → pilih `EnhancedInputLocalPlayerSubsystem`.
+`Get Subsystem` → pilih `EnhancedInputLocalPlayerSubsystem`. Alternatif lain untuk mendapatkan controller
+di Character: node **Get Controller** (dari Pawn) lalu cast ke `PlayerController`.
 
 **Kenapa di `BeginPlay`, bukan `Tick` atau `Possessed`?** `BeginPlay` dipanggil sekali saat aktor
 mulai hidup, setelah komponen siap. Mendaftarkan context sekali di awal = nol biaya per frame.
@@ -552,23 +599,48 @@ Compile & Save.
 
 ### 9.2 Susun rangkaian
 
+Ikuti urutan tarik-kabel berikut agar tidak bingung saat menyambung pin putih (EXEC) dan pin data:
+
+1. **Sambungkan Input 2D:**
+   - Klik kanan di ruang kosong → ketik `Break Vector 2D`.
+   - Tarik pin biru **`Action Value`** (`EnhancedInputAction IA_Move`) → ke **`In Vec`** (`Break Vector 2D`).
+2. **Buat 2 node `Add Movement Input`:**
+   - Klik kanan → ketik `Add Movement Input` (buat 1, lalu tekan `Ctrl + D` untuk menduplikatnya menjadi `#1` dan `#2`).
+   - Sambungkan kabel **putih (EXEC)** secara berurutan:
+     - `IA_Move` (**`Triggered`**) → `Add Movement Input #1` → `Add Movement Input #2`.
+3. **Ambil Arah Datar Kamera (Forward & Right):**
+   - Klik kanan di ruang kosong → ketik `Get Control Rotation` (kategori *Pawn*).
+   - Tarik pin ungu **`Return Value`** (`Get Control Rotation`) → ketik `Break Rotator`.
+   - Klik kanan di ruang kosong → ketik `Make Rotator`.
+   - Sambungkan **hanya pin `Z (Yaw)`** dari `Break Rotator` → ke **`Z (Yaw)`** milik `Make Rotator` *(biarkan X dan Y tetap `0` agar karakter tidak mencoba berjalan ke atas/bawah saat kamera mendongak)*.
+   - Dari pin ungu **`Return Value`** milik `Make Rotator`, tarik 2 kabel:
+     - Kabel 1 → ketik `Get Forward Vector`
+     - Kabel 2 → ketik `Get Right Vector`
+4. **Sambungkan ke Dua `Add Movement Input`:**
+   - **Ke `Add Movement Input #1` (Maju/Mundur):**
+     - `Get Forward Vector` (`Return Value`) → **`World Direction`**
+     - `Break Vector 2D` (**`Y`**) → **`Scale Value`**
+   - **Ke `Add Movement Input #2` (Kiri/Kanan):**
+     - `Get Right Vector` (`Return Value`) → **`World Direction`**
+     - `Break Vector 2D` (**`X`**) → **`Scale Value`**
+
 ```
 [EnhancedInputAction IA_Move]
-      │ Triggered (putih)
-      ▼
-[Break Vector 2D]  ◄── Action Value
-      │ X (kanan/kiri)   Y (depan/belakang)
-      ▼
-[Add Movement Input]  #1
+      │ Triggered (putih) ──────────────────────────────────┐
+      │ Action Value (biru) ──► [Break Vector 2D]           │
+      │                           ├─ Y ──► Scale Value      │
+      │                           └─ X ──► Scale Value (#2) │
+      ▼                                                     │
+[Add Movement Input] #1 ◄───────────────────────────────────┘
       ├─ Target: Self
-      ├─ World Direction: [Get Actor Forward Vector]
+      ├─ World Direction: [Get Forward Vector] ◄── [Make Rotator (Z=Yaw)] ◄── [Break Rotator] ◄── [Get Control Rotation]
       ├─ Scale Value: Y
       └─ Force: false
       │ (exec lanjut)
       ▼
-[Add Movement Input]  #2
+[Add Movement Input] #2
       ├─ Target: Self
-      ├─ World Direction: [Get Actor Right Vector]
+      ├─ World Direction: [Get Right Vector] ◄── (dari Make Rotator yang sama)
       ├─ Scale Value: X
       └─ Force: false
 ```
@@ -611,16 +683,32 @@ analog gamepad (stik yang ditekan sedikit akan dianggap penuh). Solusi yang bena
 
 ### 10.1 Rangkaian
 
+Ikuti urutan berikut di **Event Graph** `BP_MrVictim` (di area kosong di bawah rangkaian `IA_Move`):
+
+1. **Tambahkan event `IA_Look`:**
+   - Klik kanan di ruang kosong → ketik `IA_Look` → pilih **EnhancedInputAction IA_Look** (ikon petir).
+2. **Pecah input 2D (X dan Y):**
+   - Tarik pin biru **`Action Value`** (`IA_Look`) ke ruang kosong → ketik `Break Vector 2D` → pilih **Break Vector 2D**.
+3. **Tambahkan node rotasi kamera (Yaw & Pitch):**
+   - Klik kanan di ruang kosong → ketik `Add Controller Yaw Input` → pilih **Add Controller Yaw Input** (kategori *Pawn*).
+   - Klik kanan lagi di ruang kosong → ketik `Add Controller Pitch Input` → pilih **Add Controller Pitch Input** (kategori *Pawn*).
+4. **Sambungkan kabel putih (EXEC) secara berurutan:**
+   - `IA_Look` (**`Triggered`**) → **`Add Controller Yaw Input`** → **`Add Controller Pitch Input`**.
+5. **Sambungkan kabel data (hijau):**
+   - `Break Vector 2D` (**`X`**) → **`Val`** milik `Add Controller Yaw Input` *(gerak mouse kiri/kanan)*.
+   - `Break Vector 2D` (**`Y`**) → **`Val`** milik `Add Controller Pitch Input` *(gerak mouse atas/bawah)*.
+
 ```
 [EnhancedInputAction IA_Look]
-      │ Triggered
+      │ Triggered (putih) ──────────────────────────────────┐
+      │ Action Value (biru) ──► [Break Vector 2D]           │
+      │                           ├─ X ──► Val (Yaw)        │
+      │                           └─ Y ──► Val (Pitch)      │
+      ▼                                                     │
+[Add Controller Yaw Input] ◄────────────────────────────────┘
+      │ (exec lanjut)
       ▼
-[Break Vector 2D]  ◄── Action Value
-      │ X            Y
-      ▼              ▼
-[Add Controller Yaw Input]   [Add Controller Pitch Input]
-      Scale: X                  Scale: Y
-      (exec lanjut)             (exec terakhir)
+[Add Controller Pitch Input]
 ```
 
 **Kenapa `Add Controller Yaw/Pitch Input`, bukan memutar SpringArm langsung?** Karena rotasi kamera
@@ -648,7 +736,7 @@ di mapping agar mudah di-remap pemain.
 
 Karakter tidak akan muncul kalau game tidak tahu harus men-spawn apa.
 
-1. Content Browser → `Content/Blueprints` → klik kanan → **Blueprint Class** → **Game Mode Base**.
+1. Buat BP Game Mode Dulu, Content Browser → `Content/Blueprints` → klik kanan → **Blueprint Class** → **Game Mode Base**.
 2. Nama `BP_GameMode_Souls`.
 3. Buka → **Class Defaults**:
    - **Default Pawn Class** = `BP_MrVictim`
@@ -811,6 +899,8 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 
 | Gejala | Penyebab paling mungkin | Solusi |
 |---|---|---|
+| Node `Get Player Controller` tidak muncul di pencarian | `Context Sensitive` masih tercentang, klik kanan di atas node, atau kata kunci memakai spasi | Klik kanan di area kosong, matikan `Context Sensitive`, ketik `getplayercontroller` |
+| Node `Get Player Controller` punya pin `Target` / tulisan *Target is Player State* | Varian node salah (dari PlayerState) | Pakai varian **Target is Gameplay Statics**, yang punya pin `Player Index = 0` |
 | Karakter sama sekali tidak bergerak | `IMC_Default` belum di-*Add Mapping Context*, atau `BP_MrVictim` bukan pawn yang di-spawn | Cek Langkah 8 & 11; pastikan `Default Pawn Class` di GameMode benar |
 | Hanya kamera yang bergerak, karakter diam | `Add Movement Input` tidak terhubung ke `Triggered`, atau `World Direction` kosong | Pastikan pin exec dari `Triggered` masuk ke Add Movement Input dan arah vektor terisi |
 | A/D bergerak maju/mundur | Sumbu tertukar | Cek modifier `Swizzle Input Axis Values` pada binding W & S di `IMC_Default` (jangan di `IA_Move`) |
