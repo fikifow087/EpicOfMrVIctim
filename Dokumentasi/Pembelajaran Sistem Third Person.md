@@ -973,7 +973,7 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
    - **Idle:** `Anim_Player_Cowok_Idle`.
    - **Walk (`ALT + WASD`):** hanya menggunakan **1 file animasi** `Anim_Player_Cowok_Jalan_Ke_Depan`. Saat `ALT` ditekan sambil `WASD`, mode Walk aktif dan **menonaktifkan Running** (hold `Space` tidak akan memicu lari selama Walk aktif).
    - **Base Movement (`WASD`) vs Running (`Hold Space + WASD`):** keduanya memakai animasi **Run** 8 arah (`Anim_Player_Cowok_Lari_Ke_Depan`, dll.), dibedakan oleh kecepatan (`Max Walk Speed` lebih pelan agar terasa seperti jalan/jog saat `WASD` saja, dan lebih kencang saat `Hold Space + WASD` agar terasa seperti lari).
-2. **Jump (`Middle Mouse Button`):** ala Dark Souls, karakter **harus sedang Running** terlebih dahulu baru bisa melompat. Menggunakan animasi `Anim_Player_Mulai_Lompat` dan `Anim_Player_Akhir_Lompat` dari `/Game/3D_Animations/FIKIFOW_Souls_Locomotions`.
+2. **Jump (`Versi FInal pake 'Middle Mouse Button' / Untuk Sekarang Development Pake Tombol 'TAB`):** ala Dark Souls, karakter **harus sedang Running** terlebih dahulu baru bisa melompat. Menggunakan animasi `Anim_Player_Mulai_Lompat` dan `Anim_Player_Akhir_Lompat` dari `/Game/3D_Animations/FIKIFOW_Souls_Locomotions`.
 3. **Dodge / Rolling (`Tap Space`):** menekan `Space` sekali akan memicu roll ke arah hadap/gerak model menggunakan `Anim_Player_Rolling`.
 4. **Normalisasi input diagonal** yang aman untuk gamepad.
 
