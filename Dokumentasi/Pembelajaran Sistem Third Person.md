@@ -101,7 +101,8 @@ Yang **belum** ada (dan memang bukan Milestone 1): animasi, lompat, sprint, roll
 | Aset | Tipe | Folder | Fungsi |
 |---|---|---|---|
 | `BP_MrVictim` | Blueprint Class → Character | `Content/Blueprints/` | Karakter pemain |
-| `BP_PlayerController_Souls` | Blueprint Class → Player Controller | `Content/Blueprints/` | Batas pitch kamera + nanti UI |
+| `BP_PlayerController_Souls` | Blueprint Class → Player Controller | `Content/Blueprints/` | Mengarahkan ke camera manager + nanti UI |
+| `BP_PlayerCameraManager_Souls` | Blueprint Class → Player Camera Manager | `Content/Blueprints/` | Tempat sebenarnya `View Pitch Min/Max` diset (−60/60) |
 | `BP_GameMode_Souls` | Blueprint Class → Game Mode Base | `Content/Blueprints/` | Menentukan pawn default |
 | `IA_Move` | Input Action (Axis2D) | `Content/Input/` | WASD |
 | `IA_Look` | Input Action (Axis2D) | `Content/Input/` | Mouse / stick kanan |
@@ -305,13 +306,16 @@ Klik komponen **Camera**:
 
 ### 5.3 Batas pitch kamera
 
-Pitch tanpa batas membuat pemain bisa melihat dari bawah tanah atau dari langit. Batasnya diatur di
-**PlayerController**, bukan di Camera:
+Pitch tanpa batas membuat pemain bisa melihat dari bawah tanah atau dari langit. Batasnya **tidak**
+ada di Camera, dan di UE 5.9 juga **tidak** ada di `PlayerController`:
 
-1. Nanti setelah `BP_PlayerController_Souls` dibuat (Langkah 7.4), buka Class Defaults.
-2. Bagian **Camera**:
-   - *View Pitch Min* = `−60`
-   - *View Pitch Max* = `60`
+- `View Pitch Min` / `View Pitch Max` adalah properti milik **PlayerCameraManager** (terverifikasi
+  lewat API: `PlayerCameraManager.view_pitch_min` / `view_pitch_max`).
+- Dari `PlayerController` hanya ada pengaturan **Player Camera Manager Class** yang memilih kelas
+  manager mana yang dipakai.
+
+Jadi prosedurnya: buat `BP_PlayerCameraManager_Souls`, set `−60/60` di Class Defaults-nya, lalu
+pilih kelas itu di `BP_PlayerController_Souls` → lihat Langkah 7.6.
 
 **Kenapa ±60?** Lebih dari 60° membuat kamera menyusup ke tubuh karakter dan lantai; kurang dari 45°
 membuat pemain sulit melihat langit-langit/musuh besar.
@@ -438,6 +442,16 @@ Kita hanya membuat asetnya sekarang; logikanya dipakai di Milestone 2.
 
    Cara cepat memilih key: klik dropdown **None** pada baris → ketik nama tombol, atau klik tombol
    ikon keyboard lalu tekan tombol fisiknya.
+
+   **Catatan `Negate` pada `S` — ini yang sering bikin bingung:** centang X/Y/Z (nilai default)
+   **tidak apa-apa**, jangan perlu ada yang di-uncheck. Setelah Swizzle, nilai X dan Z sudah 0,
+   jadi negating ketiga sumbu tetap menghasilkan `(0, −1, 0)`. Mencentang Y saja juga benar, tapi
+   bukan keharusan. Yang wajib: `A` harus punya `Negate`, `D` tidak.
+
+   **Kapan memang perlu uncheck?** Hanya jika `Negate` dipasang **langsung pada sumbu 2D** yang
+   memang terisi, misalnya `Mouse XY 2D-Axis` di `IA_Look` (Langkah 10.2): di situ centang **Y saja**
+   agar sumbu X (yaw) tidak ikut terbalik. Kasus `S` berbeda karena Swizzle sudah memindahkan nilai
+   ke Y terlebih dahulu.
 4. Klik **+** lagi di **Mappings** → pilih `IA_Look`, tambahkan binding:
    - `Mouse XY 2D-Axis` — tanpa modifier (jika pitch terbalik, tambahkan **Negate**, centang **Y** saja).
    - `Gamepad Right Thumbstick 2D-Axis` — tanpa modifier.
@@ -449,13 +463,34 @@ Kita hanya membuat asetnya sekarang; logikanya dipakai di Milestone 2.
 menyentuh logika: `IMC_Default` untuk gameplay, `IMC_UI` untuk menu (prioritas lebih tinggi, blok
 input game), `IMC_Combat` nanti untuk lock-on. Context bisa di-*push*/*pop* saat runtime.
 
-### 7.6 `BP_PlayerController_Souls` (untuk batas pitch)
+### 7.6 `BP_PlayerController_Souls` + batas pitch
 
-1. Content Browser → `Content/Blueprints` → klik kanan → **Blueprint Class** → **Player Controller**.
-2. Nama `BP_PlayerController_Souls`.
-3. Buka **Class Defaults** (toolbar atas) → bagian **Camera** → set *View Pitch Min* `−60`,
-   *View Pitch Max* `60`.
+> **Koreksi UE 5.9:** `View Pitch Min/Max` **tidak ditemukan di Class Defaults `PlayerController`**.
+> Properti itu milik `PlayerCameraManager`. Kalau kamu membuka `BP_PlayerController_Souls` lalu
+> mencari "View Pitch", hasilnya kosong — itu normal. Ikuti prosedur di bawah.
+
+**A. Buat camera manager yang membatasi pitch**
+
+1. Content Browser → `Content/Blueprints` → klik kanan → **Blueprint Class** → klik **All Classes**,
+   ketik `PlayerCameraManager` → pilih → nama `BP_PlayerCameraManager_Souls`.
+2. Buka Blueprint itu → **Class Defaults** → gunakan kotak **Search** di Details, ketik `View Pitch`.
+3. Set:
+   - **View Pitch Min** = `−60`
+   - **View Pitch Max** = `60`
 4. Compile & Save.
+
+**B. Buat PlayerController yang memakai camera manager itu**
+
+1. Content Browser → `Content/Blueprints` → klik kanan → **Blueprint Class** → **Player Controller**
+   → nama `BP_PlayerController_Souls`.
+2. Buka **Class Defaults** → cari **Player Camera Manager Class** (bisa lewat kotak Search) → set ke
+   `BP_PlayerCameraManager_Souls`.
+3. Compile & Save. Biarkan Class Defaults `BP_PlayerController_Souls` tanpa `View Pitch` — memang tidak
+   ada di sana.
+
+**Kenapa tidak set pitch lewat graph `BeginPlay`?** Bisa saja (`Get Player Camera Manager` → set
+properti), tapi itu menambah node dan berjalan saat runtime. Mengatur lewat kelas adalah data murni,
+nol biaya, dan lebih mudah di-diff/version control.
 
 ---
 
@@ -693,7 +728,7 @@ hilang jika diganti.
 | **Camera Lag** (SpringArm) | Memberi bobot/momentum pada kamera hanya dengan interpolasi internal (sangat murah) |
 | **Camera Collision Test** (SpringArm) | Satu line trace/frame — jauh lebih murah daripada menembus dinding lalu memperbaikinya |
 | **Max Accel / Braking** (CharMove) | Menentukan "rasa berat"; tanpa ini karakter bergerak seperti puck hoki |
-| **View Pitch Min/Max** (PlayerController) | Membatasi sudut kamera; mencegah glitch visual & motion sickness |
+| **View Pitch Min/Max** (PlayerCameraManager) | Membatasi sudut kamera; mencegah glitch visual & motion sickness. Dipilih lewat *Player Camera Manager Class* di PlayerController |
 
 ---
 
@@ -786,7 +821,7 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 | Kamera menembus dinding | *Do Collision Test* / *Camera Collision Test* mati, atau *Probe Channel* salah | Nyalakan, Probe Channel = `Camera` |
 | Kamera bergetar hebat | Camera Lag Speed terlalu kecil (mis. 0.5) atau SpringArm ter-parent ke Mesh | Naikkan ke 6–10; perbaiki parent |
 | Kamera terbalik atas-bawah | Sumbu Y mouse | Tambah modifier **Negate** (Y) pada binding mouse di `IMC_Default` |
-| Pitch tidak berhenti di ±60° | View Pitch Min/Max belum diset, atau PlayerController bukan `BP_PlayerController_Souls` | Set di Class Defaults & GameMode |
+| Pitch tidak berhenti di ±60° | `BP_PlayerCameraManager_Souls` belum dibuat/belum dipilih, atau PlayerController bukan `BP_PlayerController_Souls` | Set `−60/60` di Class Defaults camera manager, lalu pilih kelas itu di *Player Camera Manager Class* & GameMode |
 | Karakter menghadap belakang | Mesh yaw bukan −90°, atau orient rotation conflict | Set Mesh yaw −90; matikan `Use Controller Desired Rotation` |
 | Muncul peringatan "SM6 shader format required" | Ada material/aset memaksa SM6 | Ubah aset itu; jangan menaikkan RHI |
 | PIE sangat lambat walau kosong | Masih DX12/Lumen/TSR | Cek Project Settings → Rendering, restart editor |
@@ -804,7 +839,7 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 - [ ] CharMove: Max Walk Speed 300, Max Accel 1400, Braking 1800, Ground Friction 8, Orient Rotation to Movement ✓, Rotation Rate Z 540, Gravity 1.35, Air Control 0.15.
 - [ ] `IA_Move`, `IA_Look`, `IA_Jump`, `IMC_Default` ada di folder input dengan **modifier per tombol dipasang di `IMC_Default`** (bukan di aset Input Action).
 - [ ] `BP_MrVictim` mendaftarkan `IMC_Default` di `BeginPlay`.
-- [ ] `BP_PlayerController_Souls` membatasi pitch ±60.
+- [ ] `BP_PlayerCameraManager_Souls` punya View Pitch Min `−60` / Max `60`, dan dipilih sebagai *Player Camera Manager Class* di `BP_PlayerController_Souls`.
 - [ ] `BP_GameMode_Souls` memakai pawn & controller di atas, terdaftar di Project Settings → Maps & Modes.
 - [ ] Tidak ada `Event Tick` di Blueprint mana pun.
 - [ ] PIE 1280×720 berjalan, WASD + mouse berfungsi, kamera tidak menembus dinding, `stat fps` ≥ 30.
@@ -819,6 +854,7 @@ masalahnya renderer. Optimalkan sesuai kolom yang merah, jangan asal menurunkan 
 | 2026-12-06 | 1 | Dokumen dibuat: fondasi third-person (Capsule, Mesh, SpringArm, Camera, CharacterMovement tuning, Enhanced Input Move+Look, GameMode/PlayerController). Konfigurasi renderer proyek dipindah ke DX11/SM5 (Lumen, Nanite, VSM, RT, Substrate, Mesh Distance Fields dimatikan; AA = FXAA; static lighting diaktifkan). |
 | 2026-12-07 | 1 | Penyesuaian UE 5.9 & struktur Content Browser: menambahkan catatan `bGenerateNaniteFallbackMeshes=True` di Langkah 1 untuk mencegah warning viewport saat Nanite mati, serta menyelaraskan basis folder `Content/3D_Model/Characters/`, `Content/Blueprints/`, dan `Content/Levels/`. |
 | 2026-12-07 | 1 | **Koreksi Langkah 7:** UE 5.9 tidak menyediakan panel `Mappings` di editor Input Action. Semua key binding + modifier (W/A/S/D, Mouse XY, Space) dipindahkan ke panel **Mappings** milik `IMC_Default` (7.5). `IA_Move` cukup berisi `Value Type = Axis2D` dan `Consume Input`. |
+| 2026-12-07 | 1 | **Koreksi Langkah 5.3 & 7.6:** `View Pitch Min/Max` bukan properti `PlayerController` melainkan `PlayerCameraManager` (diverifikasi dari API UE 5.9). Ditambahkan aset `BP_PlayerCameraManager_Souls`, dipilih lewat *Player Camera Manager Class* di `BP_PlayerController_Souls`. |
 | 2026-12-07 | 1 | **Penyesuaian Input & Rencana Locomotion Milestone 2:** `IA_Jump` dipindah ke `Middle Mouse Button` (karena `Space Bar` dicadangkan untuk Sprint Hold & Dodge/Roll Tap ala Dark Souls). Menambahkan referensi folder animasi `/Game/3D_Animations/FIKIFOW_Souls_Locomotions` dan spesifikasi detail Milestone 2 (Walk `ALT+WASD` 1 animasi + disable running, Base/Run speed tuning, Jump saat lari, dan Dodge/Rolling). |
 
 ### Langkah berikutnya (Milestone 2)
