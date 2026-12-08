@@ -362,17 +362,17 @@ Di `Content/InputActions/`, klik kanan → **Input → Input Action** empat kali
    ⚠️ Tanpa ini, `Set Max Walk Speed` error karena `Target` kosong.
 6. Dari pin putih **`Started`**, sambungkan ke:
    - `Set IsWalking` (milik **BP_P_MrVictim**, kategori `Locomotion`) → `true`
-   - `Set Max Walk Speed` → `300`
+   - `Set Max Walk Speed` → `110`
 7. Dari pin putih **`Completed`**, sambungkan ke:
    - `Set IsWalking` (milik **BP_P_MrVictim**) → `false`
-   - `Set Max Walk Speed` → `400`
+   - `Set Max Walk Speed` → `510`
 
 Rangkuman kabel:
 
 ```
 [EnhancedInputAction IA_Walk]
-   │ Started ──► Set IsWalking (true)  ──► Set Max Walk Speed (300)
-   │ Completed─► Set IsWalking (false) ──► Set Max Walk Speed (400)
+   │ Started ──► Set IsWalking (true)  ──► Set Max Walk Speed (110)
+   │ Completed─► Set IsWalking (false) ──► Set Max Walk Speed (510)
                       ↑
       Get CharacterMovement ──► pin self kedua node Set Max Walk Speed
 ```
@@ -400,7 +400,7 @@ kembali ke kecepatan base.
 >
 >| Poin | Dikerjakan di node event | Kenapa di situ |
 >|---|---|---|
->| 1–5 | **`EnhancedInputAction IA_Sprint`** | Perubahan kecepatan 600/400 dan `IsSprinting` adalah reaksi tombol Sprint |
+>| 1–5 | **`EnhancedInputAction IA_Sprint`** | Perubahan kecepatan 700/510 dan `IsSprinting` adalah reaksi tombol Sprint |
 >| **6** (clamp diagonal) | **`EnhancedInputAction IA_Move`** | Yang di-clamp adalah `Action Value` milik `IA_Move`, lalu masuk ke `Break Vector 2D` milik `IA_Move` |
 >| **7** (gate `IsRolling`) | **`EnhancedInputAction IA_Move`** | Yang di-gate adalah dua `Add Movement Input` yang dipicu pin `Triggered` milik `IA_Move` |
 >
@@ -426,18 +426,60 @@ kembali ke kecepatan base.
 ```
 [EnhancedInputAction IA_Sprint]
    │ Triggered ──► Branch.execute
-   │                └─ (then) ──► Set Max Walk Speed (600) ──► Set IsSprinting (true)
-   │ Completed ──► Set Max Walk Speed (400) ──► Set IsSprinting (false)
+   │                └─ (then) ──► Set Max Walk Speed (700) ──► Set IsSprinting (true)
+   │ Completed ──► Set Max Walk Speed (510) ──► Set IsSprinting (false)
 
 Get IsWalking ──► NOT Boolean ──► Branch.Condition
 ```
 
 4. **Target `Set Max Walk Speed`:** pakai lagi node **`Get Character Movement`** dari Langkah 9.
-   Sambungkan `CharacterMovement` ke pin **`self`** pada node 600 **dan** 400.
+   Sambungkan `CharacterMovement` ke pin **`self`** pada node 700 **dan** 510.
    ⚠️ Tanpa ini BP error/warning.
 5. ⚠️ **Jangan membuat node `Set IsWalking` di bagian Sprint.** Kalau ada node `Set IsWalking`
    dengan pin `execute` kosong, **hapus** — itu penyebab warning *"was pruned because its Exec pin
    is not connected"*. Yang benar di `Completed` adalah **`Set IsSprinting (false)`**.
+5b. **Kamera mundur halus saat Sprint Full (interpolasi)** — sudah dipasang lewat MCP.
+
+> Sebelumnya kamera langsung loncat 320→450. Sekarang bergerak halus ±0,3 detik memakai
+> **timer + `FInterpTo`** — tanpa `Event Tick`.
+
+**a. Buat 3 variabel** (My Blueprint → VARIABLES → **+**, kategori `Camera`, tipe **Float**):
+`ArmLengthCurrent`, `ArmLengthTarget`, dan `BaseArmLength` (dibaca sekali dari komponen SpringArm
+di BeginPlay — lihat d).
+
+**b. Buat fungsi `UpdateArmLength`** (My Blueprint → FUNCTIONS → **+**, nama persis `UpdateArmLength`):
+
+1. `Get ArmLengthCurrent` → pin `Current` milik **`FInterpTo`**; `Get ArmLengthTarget` → pin `Target`.
+   Isi `DeltaTime = 0.05`, `InterpSpeed = 15`.
+2. `FInterpTo.ReturnValue` → pin `ArmLengthCurrent` milik **`Set ArmLengthCurrent`**.
+3. ReturnValue yang sama → pin `TargetArmLength` milik **`Set Target Arm Length`**
+   (pin `self` ← `Get SpringArm`).
+4. **`NearlyEqual (Float)`**: A = ReturnValue `FInterpTo`, B = `Get ArmLengthTarget`,
+   `ErrorTolerance = 1.0` → `Branch.Condition`. `Branch.then` → **`Clear Timer by Function Name`**
+   (`FunctionName = UpdateArmLength`). Ini yang menghentikan timer setelah sampai target.
+   Exec: entry → `Set ArmLengthCurrent` → `Set Target Arm Length` → `Branch` → `Clear Timer...`.
+
+**c. Jalur Sprint** (ganti node Set Target Arm Length langsung):
+
+- `SetIsSprinting(true).then` → `Set ArmLengthTarget (450)` → **`Set Timer by Function Name`**
+  (`FunctionName = UpdateArmLength`, `Time = 0.05`, `bLooping ✓`)
+- `SetIsSprinting(false).then` → `Set ArmLengthTarget` ← `Get BaseArmLength` → timer yang sama
+
+**d. Inisialisasi di BeginPlay** (setelah `Add Mapping Context`) — base diambil dari komponen,
+bukan angka ketik:
+
+1. `Get Target Arm Length` (pin `self` ← `Get SpringArm`) → **`Set BaseArmLength`**.
+   Dibaca **sekali** di sini, sebelum interpolasi mengubah nilai komponen.
+2. `Set ArmLengthCurrent` ← `Get BaseArmLength` → `Set ArmLengthTarget` ← `Get BaseArmLength` →
+   `Set Target Arm Length` ← `Get BaseArmLength` (pin `self` ← `Get SpringArm`).
+
+Exec: `Add Mapping Context.then` → `Set BaseArmLength` → `Set ArmLengthCurrent` →
+`Set ArmLengthTarget` → `Set Target Arm Length`.
+
+> Mengubah base sekarang cukup di **komponen SpringArm → Details → Target Arm Length**. Jalur
+> `Completed` juga membaca `Get BaseArmLength`, jadi tidak perlu mengubah node di mana pun lagi.
+
+> Mau lebih cepat/lambat? Ubah **`InterpSpeed`** di node `FInterpTo` (makin besar makin cepat).
 
 > **Bagian B — di node `EnhancedInputAction IA_Move` (poin 6–7), BUKAN di `IA_Sprint`**
 
@@ -492,6 +534,29 @@ Get IsRolling ──► NOT Boolean ──► Branch.Condition
 
 🔍 **CEK:** Compile tanpa error. Hold Space + WASD lebih cepat. W+D tidak lebih cepat dari W saja.
 Nanti setelah Langkah 11: roll sambil menahan WASD → karakter tidak meluncur.
+
+---
+
+## 📏 Panduan ubah kecepatan (semua di satu tempat)
+
+| Yang diubah | Di mana | Nilai sekarang |
+|---|---|---|
+| **Walk** | EventGraph jalur `IA_Walk Started` → `Set Max Walk Speed` | **110** |
+| **Sprint Biasa** (WASD) | `IA_Walk Completed` + `IA_Sprint Completed` (dua node, samakan) dan **Class Defaults** CharMove → `Max Walk Speed` | **510** |
+| **Sprint Full** (WASD + Space) | `IA_Sprint Triggered` → `Set Max Walk Speed` | **700** |
+| Kamera normal | Komponen **SpringArm** → Details → `Target Arm Length` (**satu-satunya tempat** — BeginPlay membacanya ke `BaseArmLength`, jalur `Completed` memakainya) | **200** |
+| Kamera Sprint Full | Target `450` di jalur `Triggered`, dicapai lewat timer `UpdateArmLength` | **450** |
+
+**Kecepatan animasi (kaki):**
+
+- Diatur **posisi sample** di BlendSpace `BP_A_BS_Locomotion` (buka asetnya, lihat sumbu vertikal
+  **Speed**): Walk di **110**, Run di **510**. Kalau kecepatan gerak diubah jauh dari angka sample,
+  kaki akan selip (skate).
+- Kecepatan alami file animasi: Walk ±105 cm/s, Run ±508 cm/s (perpindahan root asli ÷ durasi).
+- Mempercepat animasi tanpa mengubah kecepatan gerak: di AnimGraph `BP_A_Locomotion`, pilih node
+  **BlendSpacePlayer** → Details → klik ikon pin di samping **Play Rate** → sambungkan rumus
+  `Max(Speed / 510, 1)`. *(Opsional, belum dipasang — Sprint Full 700 saat ini sedikit skate,
+  tertolong kamera yang mundur.)*
 
 ---
 
@@ -1064,7 +1129,8 @@ daripada puluhan state transition.
 - [ ] Mesh `BP_P_MrVictim` = Use Animation Blueprint → `ABP_MrVictim`.
 - [ ] `IA_Walk`, `IA_Sprint`, `IA_Dodge`, `IA_Jump` terdaftar di `IMC_Default`.
 - [ ] Hold = Sprint, Tap = Roll, threshold sama `0.2`.
-- [ ] Speed **Walk 110** / Base 510 / Sprint 600 sesuai sample Blend Space (sample Walk 110, Run 510).
+- [ ] Speed **Walk 110** / Sprint Biasa 510 / Sprint Full 700 sesuai sample Blend Space (sample Walk 110, Run 510).
+- [ ] Kamera Sprint Full mundur halus: target 450 (Triggered) / base dari **komponen SpringArm** (BeginPlay membaca sekali ke `BaseArmLength`; Completed memakainya) via fungsi `UpdateArmLength` (timer 0.05s + `FInterpTo`, berhenti saat `NearlyEqual`).
 - [ ] Walk: `Set Max Walk Speed` di `IA_Walk → Started` = **110** (sama dengan sample Walk).
 - [ ] `IsWalking` blokir Sprint; `IsSprinting` izinkan Jump; `IsRolling` blokir Move.
 - [ ] `AM_Roll` diputar via Slot dan `FinishRoll` mengembalikan `IsRolling=false`.
@@ -1102,6 +1168,14 @@ daripada puluhan state transition.
 | 2026-12-08 | 2 | **Perbaikan Blend Out AM_Roll via MCP:** inspeksi menunjukkan `AM_Roll` punya 1 section `Default` (0 → 1,4667 s) yang sama panjang seluruh `Anim_Player_Rolling` (1,4667 s) — slide bukan section terpisah, melainkan pose tail roll. Penyebab overlap: blend-out `AlphaBlendArgs` pada `AM_Roll` bernilai `blend_time = 0,25 s` (HermiteCubic), sehingga pose tail masih ter-blend ke idle/standing ~0,25 s setelah montage selesai (padahal karakter sudah keluar dari state roll). Diperbaiki: property `blend_out` (AlphaBlend) `blend_time` di-set **0** lewat `get_editor_property('blend_out')` → `set_editor_property('blend_time', 0.0)` → `set_editor_property('blend_out', ...)`, lalu `EditorAssetLibrary.save_asset('/Game/3D_Animations/FIKIFOW_Souls_Locomotions/AM_Roll')`. Verifikasi ulang: `blend_time = 0,0`, `get_blend_out_args().blend_time = 0,0`; slot track `DefaultGroup:DefaultSlot` tidak punya blend-out property tersendiri. |
 
 | 2026-12-08 | 2 | **Landing recovery 2 detik via MCP:** rantai `EventOnLanded` dilengkapi — `Set IsJumping(false)` → `Set IsRecovering(true)` → `Stop Movement Immediately` (self ← `Get Character Movement`) → `AM_JumpEnd` → `Delay 2.0` → `Set IsRecovering(false)`. `IA_Move` dan `IA_Jump` di-gate dengan Branch `NOT IsRecovering` agar tidak gliding dan tidak bisa spam lompat. Compile & save sukses, terverifikasi via MCP. Dokumentasi: Langkah 11 poin 5, 2 troubleshooting, 1 checklist. |
+
+| 2026-12-08 | 2 | **Sprint Biasa vs Sprint Full diperjelas via MCP:** node Sprint Full `600 → 700` (Sprint Biasa tetap 510 di kecepatan alami animasi Run ±508 cm/s, jadi beda ±37% dan terasa). Kamera mundur sinematik: `SetIsSprinting.then → Set Target Arm Length` **450** (Triggered) / **320** (Completed), `self` ← `Get SpringArm`. Compile & save sukses, terverifikasi via MCP. Dokumentasi: nilai Langkah 9–10 disamakan dengan proyek (Walk 110 / Biasa 510 / Full 700), poin 5b kamera, **Panduan ubah kecepatan**, checklist. Catatan: cadence animasi Sprint Full masih rate 1.0 (sedikit skate, tertolong kamera mundur); cara PlayRate pin didokumentasikan sebagai opsi. |
+
+| 2026-12-08 | 2 | **Kamera Sprint Full dibuat halus (interpolasi) via MCP:** node `Set Target Arm Length` langsung dihapus. Ditambahkan variabel `ArmLengthCurrent`/`ArmLengthTarget`, fungsi `UpdateArmLength` (`FInterpTo` DeltaTime 0.05 / InterpSpeed 10 → `SetArmLengthCurrent` → `SetTargetArmLength`; `NearlyEqual` ErrorTolerance 1.0 → `Clear Timer`), timer looping 0.05s dari jalur Sprint (target 450/320), dan inisialisasi 320 di BeginPlay. Tanpa `Event Tick`. Compile & save sukses, terverifikasi via MCP. Dokumentasi poin 5b ditulis ulang. |
+
+| 2026-12-08 | 2 | **Base arm length disamakan ke 200 via MCP:** komponen SpringArm sudah 200, tapi inisialisasi BeginPlay masih hardcode 320 (menimpa komponen saat pertama play). Ketiga node BeginPlay `320 → 200`; `InterpSpeed` 10 → 15 agar target 450 lebih cepat tercapai saat Space ditahan (ingat: ketuk Space <0,2s tidak memicu Hold, jadi kamera tidak naik — harus ditahan). Compile & save sukses. Dokumentasi poin 5b, tabel panduan, checklist disamakan. |
+
+| 2026-12-08 | 2 | **Base arm length satu sumber via MCP:** nilai 200 tidak lagi diketik di banyak node. BeginPlay kini membaca `GetTargetArmLength` dari komponen SpringArm sekali ke variabel `BaseArmLength`, lalu `SetArmLengthCurrent`/`SetArmLengthTarget`/`SetTargetArmLength` (inisialisasi) dan target jalur `Completed` semuanya membaca `Get BaseArmLength`. Mengubah base cukup di Details komponen. Compile & save sukses, terverifikasi via MCP. Dokumentasi poin 5b–d, tabel panduan, checklist disamakan. |
 
 ### Langkah berikutnya (Milestone 3)
 
