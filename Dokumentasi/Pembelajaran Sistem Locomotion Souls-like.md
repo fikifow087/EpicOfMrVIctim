@@ -263,7 +263,18 @@ harus tetap di tempatnya; hanya pose kaki/tangan yang berubah. Tidak ada loncata
 7. Sambung exec berurutan: **`then`** (Cast) → **`execute`** (`Set Speed`) →
    **`execute`** (`Set Direction`).
 8. Biarkan pin **`Direction`** di `Set Direction` = **`0.0`**.
-9. **Compile** → **Save All**.
+9. **Setelah `Set Direction`, kunci `Speed` ke 0 selama roll** (ini yang menghilangkan "dua langkah"
+   setelah roll — lihat kotak ⚠️ di bawah):
+   1. Tambah node **`Branch`** (kanan `Set Direction`).
+   2. Tambah node **`Get Is Rolling`**, tapi **jangan** dari kategori `Variables` (itu variabel milik
+      AnimBP sendiri yang tidak pernah diisi). Tarik dari pin **`As BP P Mr Victim`** milik Cast →
+      ketik `Is Rolling` → pilih yang kategorinya **`Class 'BP P Mr Victim'`**. Hasilnya node ini punya
+      pin **`self`**; sambungkan `As BP P Mr Victim` → `self`.
+   3. `Get Is Rolling` → pin **`Condition`** milik `Branch`.
+   4. Pin exec **`then`** milik `Set Direction` → pin **`execute`** milik `Branch`.
+   5. Tambah **`Set Speed`** kedua (nilai **`0.0`**), sambungkan: pin **`then`** (True) milik `Branch` →
+      pin **`execute`** milik `Set Speed` kedua ini. Pin **`else`** (False) dibiarkan kosong.
+10. **Compile** → **Save All**.
 
 Rangkuman kabel:
 
@@ -275,10 +286,19 @@ GetVelocity.ReturnValue              → VectorLengthXY.A
 VectorLengthXY.ReturnValue           → SetSpeed.Speed
 Cast.then → SetSpeed.execute → SetDirection.execute
 SetDirection.Direction = 0.0
+Cast.AsBP P Mr Victim                → GetIsRolling.self   (Class 'BP P Mr Victim')
+SetDirection.then → Branch.execute
+GetIsRolling.IsRolling → Branch.Condition
+Branch.then (True) → SetSpeed#2.execute   ; SetSpeed#2.Speed = 0.0
 ```
 
-🔍 **CEK:** Tidak ada node merah `ERROR!`. Saat PIE, `Speed` berubah saat karakter jalan dan
-kembali ke 0 saat diam.
+> ⚠️ **Kenapa `Speed` harus dikunci 0 saat roll:** `Get Velocity` tetap membaca **dorongan roll**
+> (±283 cm/s), jadi tanpa pengunci ini blend space di bawah montage terus memutar **siklus lari**
+> sepanjang roll. Begitu montage lepas, pose lari itu sempat tampil 1–2 frame → terlihat seperti
+> karakter mengambil **dua langkah** walau kapsulnya sudah diam.
+
+🔍 **CEK:** Tidak ada node merah `ERROR!`. Saat PIE, `Speed` berubah saat karakter jalan
+(±450), **menjadi 0 selama roll**, lalu kembali mengikuti kecepatan saat roll selesai.
 
 > ℹ️ **INFO:** Ini satu-satunya "update tiap frame" di Milestone 2, dan hanya di AnimBP untuk
 > membaca Velocity. **Jangan taruh logika gameplay di sini.**
@@ -628,6 +648,7 @@ Nanti setelah Langkah 11: roll sambil menahan WASD → karakter tidak meluncur.
    8. Yang perlu dicentang hanya di panel **Asset Details** (kiri):
       - **Blend Out → Enable Auto Blend Out** = **✓**
       - **Blend Out → Blend Out Trigger Time** = `-1.0` (blend out tepat di akhir montage)
+      - **Blend Out → Blend Time** = **`0.0`** (⁉️ wajib 0 — lihat catatan di bawah)
    9. **Ctrl+S** untuk menyimpan montage.
 
 > **Di mana "slot" itu terlihat di editor?** Buka `AM_Roll`. Panel track di kiri-bawah daftar
@@ -643,6 +664,13 @@ Buka `AM_Roll`: preview karakter berguling, ada track **`DefaultGroup:DefaultSlo
 > ℹ️ **INFO:** Montage disimpan di folder yang sama dengan animasinya supaya gampang dicari. Yang
 > penting bukan foldernya, tapi **Slot Name harus `DefaultSlot`** — kalau beda, montage tidak akan
 > pernah diputar oleh `Slot 'DefaultSlot'` di Anim Graph.
+
+> ⚠️ **Blend Out → Blend Time `AM_Roll` harus `0.0`.** Default-nya `0.25` (HermiteCubic). Dengan 0,25 dtk,
+> setelah montage roll habis pose roll masih **dicampur** ke pose locomotion selama seperempat detik —
+> dan karena `Speed` baru menjadi 0 sesudah roll selesai, pose tujuan frame pertama masih pose **lari**.
+> Hasilnya terlihat seperti karakter mengambil **1–2 langkah lagi** setelah roll, walau kapsulnya sudah
+> benar-benar diam. Cara set: buka `AM_Roll` → panel **Asset Details** → **Blend Out** → **Blend Time** = `0`
+> → **Ctrl+S**. (Kalau `0.0` terasa "patah", coba `0.05`; jangan balik ke `0.25`.)
 
 > **Bagian B — graph (poin 2–4), dikerjakan di EventGraph `BP_P_MrVictim`**
 >
@@ -672,9 +700,9 @@ Buka `AM_Roll`: preview karakter berguling, ada track **`DefaultGroup:DefaultSlo
                           │     Play Anim Montage (AM_Roll)
                           │        └─ Set Ground Friction 0
                           │             └─ Set Braking Deceleration Walking 0
-                          │                  └─ Launch Character (forward × 205)
+                          │                  └─ Launch Character (forward × 275)
                           │                       └─ Set Timer "FinishRoll"
-                          │                             Time = ReturnValue AM_Roll
+                          │                             Time = ReturnValue ÷ RollPlayRate
                           └─ else (diam):
                                 Play Anim Montage (AM_DodgeMenunduk)
                                    └─ Set Timer "FinishRoll"
@@ -696,8 +724,7 @@ Buka `AM_Roll`: preview karakter berguling, ada track **`DefaultGroup:DefaultSlo
 
 ```
 
-4. Buat fungsi `FinishRoll` (di My Blueprint → Functions) yang isinya hanya:
-   `Set IsRolling = false`.
+4. Buat fungsi `FinishRoll` (di My Blueprint → Functions) isinya: `Set Is Rolling = false` → `Set Ground Friction = 8` → `Set Braking Deceleration Walking = 1800` → **`Stop Movement Immediately`** (self ← `Get Character Movement`).
 
 5. **Landing recovery 2 detik — berhenti dulu setelah mendarat**
 
@@ -854,22 +881,32 @@ in-place, kapsul yang digerakkan**. Lebih murah dan tidak bergantung pada strukt
 | Bagian | Isi |
 |---|---|
 | `Anim_Player_Rolling` | `Enable Root Motion` = **mati**; track `root` = 0; track `SKM_Manny_Simple` = 0 (in-place total) |
-| Jalur `IA_Dodge` (setelah `Play Anim Montage`) | `Get Actor Forward Vector × 205` → **`Launch Character`** (`bXYOverride` ✓, `bZOverride` ✗) |
+| Jalur `IA_Dodge` (setelah `Play Anim Montage`) | `Get Actor Forward Vector × 275` → **`Launch Character`** (`bXYOverride` ✓, `bZOverride` ✗) |
 | Sebelum launch | `Set Ground Friction` = **0** dan `Set Braking Deceleration Walking` = **0** (target `Get CharacterMovement`) |
-| `FinishRoll` | `Set Is Rolling` = false → `Set Ground Friction` = **8** → `Set Braking Deceleration Walking` = **1800** |
+| `FinishRoll` | `Set Is Rolling` = false → `Set Ground Friction` = **8** → `Set Braking Deceleration Walking` = **1800** → **`Stop Movement Immediately`** |
 | `Set Timer` | tidak berubah, `Time` = `ReturnValue` dari `Play Anim Montage` |
 
-Angka 205 berasal dari **300 cm ÷ 1,467 s ≈ 205 cm/s**. Selama montage 1,467 s karakter bergerak
-konstan ±300 cm; kapsul pemilik perpindahan, jadi kamera (SpringArm di kapsul) otomatis mengikuti
-dan collision CMC tetap bekerja (tidak menembus dinding).
+Angka **275** adalah kecepatan dorongan kapsul saat roll (dikalikan `Get Actor Forward Vector`). Selama
+montage berjalan karakter bergerak konstan ±275 cm/detik (terukur ±287 cm/detik di lantai miring ±
+level `Basic`) — total ±385 cm (±3,8 m); kapsul pemilik perpindahan, jadi kamera (SpringArm di kapsul)
+otomatis mengikuti dan collision CMC tetap bekerja (tidak menembus dinding).
 
 > ⚠️ **Jangan hapus dua node friksi.** Tanpa `Ground Friction = 0` + `Braking Deceleration = 0`,
 > `Launch Character` langsung direm (friksi 8 / deselerasi 1800) sehingga roll hanya maju ±12 cm.
 > Dan kalau `FinishRoll` tidak mengembalikannya ke 8 / 1800, karakter akan meluncur terus.
 
-**Hasil uji di PIE (instrumen MCP):** setelah `Launch Character` 205 cm/s dengan friksi 0, velocity
-bertahan di **205,0** dan kapsul bergerak **+1.093 cm dalam ±5,3 detik** (±205 cm/detik) sebelum
-friksi dikembalikan — rumus 300 cm / 1,47 s terbukti.
+> ⚠️ **`Stop Movement Immediately` di akhir `FinishRoll` wajib ada.** Itu yang memaksa velocity jadi
+> **0** tepat saat roll selesai. Tanpa node itu, sisa kecepatan `Launch Character` (±275 cm/s) masih
+> terbawa beberapa saat setelah montage habis, dan karena AnimBP memilih animasi dari **kecepatan**,
+> karakter terlihat "jalan/sprint sendiri" walau semua tombol sudah dilepas.
+
+**Hasil uji di PIE (instrumen MCP, sesi baru setelah compile):**
+
+| Timing lepas WASD | Hasil |
+|---|---|
+| Dilepas **di tengah roll** | vel 287 → **0 tepat saat roll selesai**, jarak berhenti bertambah, animSpeed 0 |
+| Ditahan **sampai roll selesai** | vel 287 bertahan sepanjang roll, lalu naik 0 → 450 dalam ±0,35 s (lanjut lari) |
+| `RollPlayRate = 1.5` (uji konsistensi) | lock roll **±0,95 dtk** (1,4667 ÷ 1,5) — sudah sama dengan durasi animasi, velocity 0 tepat di akhir |
 
 > ❓ **Belum bisa dipastikan dari sisi agen:** rasa roll saat Space benar-benar ditap (urutan
 > `Branch IsRolling` → montage → friksi 0 → launch → timer). Compile `BS_UP_TO_DATE` dan wiring sudah
@@ -916,7 +953,7 @@ Sama seperti kasus lari sebelumnya: **kecepatan badan ≠ kecepatan langkah anim
 
 | Kondisi saat Space ditap | Yang diputar | Ada dorongan kapsul? |
 |---|---|---|
-| Sedang bergerak (WASD biasa **atau** WASD + Space sprint) | `AM_Roll` | ✅ `Launch Character` forward × 205 |
+| Sedang bergerak (WASD biasa **atau** WASD + Space sprint) | `AM_Roll` | ✅ `Launch Character` forward × 275 |
 | Diam (kecepatan XY ≤ 10 cm/s) | `AM_DodgeMenunduk` | ❌ tidak ada (menunduk di tempat) |
 
 **Aset baru:**
@@ -947,7 +984,7 @@ IA_Dodge.Triggered
                ├ then ─► Play Anim Montage AM_Roll
                │           └► Set Ground Friction 0
                │                └► Set Braking Deceleration Walking 0
-               │                     └► Launch Character (forward × 205, XYOverride ✓)
+               │                     └► Launch Character (forward × 275, XYOverride ✓)
                │                          └► Set Timer "FinishRoll"
                └ else ─► Play Anim Montage AM_DodgeMenunduk
                            └► Set Timer "FinishRoll"
@@ -957,6 +994,37 @@ IA_Dodge.Triggered
 **badan benar-benar bergerak atau tidak**. Kalau memakai tombol, kasus "baru lepas WASD lalu langsung
 tap Space" akan salah masuk ke menunduk padahal badan masih meluncur. Angka 10 cm/s praktis berarti
 "diam", tapi sisa peluncuran tetap dihitung sebagai bergerak.
+
+**`FinishRoll` (dipanggil timer saat montage selesai):**
+
+```
+Set Is Rolling = false
+  └► Set Ground Friction = 8
+       └► Set Braking Deceleration Walking = 1800
+            └► Stop Movement Immediately      ← velocity dipaksa 0 di sini
+```
+
+> ℹ️ **Timer `StopRollSlide` sudah dihapus.** Versi lama memakai timer kedua di `ReturnValue − 0,35 s`
+> yang mengembalikan friksi 8 / braking 1800 **sebelum** roll selesai. Akibatnya roll berhenti meluncur
+> ±0,35 s lebih awal (terlihat seperti "nyangkut"), lalu kalau WASD masih ditahan karakter
+> berakselerasi lagi. Sekarang hanya ada **satu** timer (`FinishRoll`) dan penghentian total terjadi di
+> akhir `FinishRoll`.
+
+> ⚠️ **Jebakan PlayRate (ini biang bug "jalan sendiri"):** pin `ReturnValue` pada `Play Anim Montage`
+> berisi **panjang ASET montage** (1,4667 dtk), **bukan** durasi setelah `InPlayRate`. Kalau `InPlayRate`
+> = 1,5, animasi roll selesai di 0,98 dtk tapi timer `FinishRoll` tetap menyala di 1,47 dtk → selama
+> **0,49 dtk** karakter masih dianggap "sedang roll" (input diblokir) sementara velocity dorongan masih
+> ada dan montage sudah habis → yang tampil adalah animasi lari mengikuti velocity, persis seperti
+> "setelah roll malah jalan sendiri meski WASD dilepas".
+>
+> **Solusi yang dipasang:** variabel float **`RollPlayRate`** (kategori `Locomotion`, default **1,0**)
+> dipakai sebagai satu-satunya sumber:
+> - `Get RollPlayRate` → pin **`InPlayRate`** pada kedua `Play Anim Montage` (`AM_Roll` & `AM_DodgeMenunduk`)
+> - `ReturnValue ÷ RollPlayRate` (node **Divide**) → pin **`Time`** pada kedua `Set Timer "FinishRoll"`
+>
+> Jadi kalau kamu mau roll lebih cepat, cukup ubah **`RollPlayRate`** (mis. `1.5`) — animasi **dan**
+> lock roll ikut menyesuaikan, tidak bisa lagi berselisih. Kalau roll dipercepat, jarak roll mengecil
+> (300 cm/dtk × 0,98 dtk ≈ 2,9 m); naikkan dorongan `Launch Character` (275) kalau ingin jaraknya tetap.
 
 **Kenapa dodge menunduk tidak memakai `Launch Character`?** Karena animasinya **di tempat** — tidak
 ada perpindahan yang perlu diimbangi. Kalau diberi launch, karakter akan meluncur ke depan sambil
@@ -1053,7 +1121,7 @@ daripada puluhan state transition.
 **Exec Jump:** Triggered → Branch IsSprinting → Jump.
 
 **Exec Dodge:** Triggered → Branch (IsRolling == false) → `Set IsRolling=true` → **Branch (kecepatan XY > 10?)**
-- **gerak (then):** `AM_Roll` → friksi 0 → braking 0 → `Launch Character` (forward × 205) → Timer `FinishRoll`
+- **gerak (then):** `AM_Roll` → friksi 0 → braking 0 → `Launch Character` (forward × 275) → Timer `FinishRoll`
 - **diam (else):** `AM_DodgeMenunduk` → Timer `FinishRoll` (tanpa launch, tanpa ubah friksi)
 
 **Data ke AnimBP:** Velocity → VSize2D → `Speed`; Direction = 0 → Blend Space → Slot → Output Pose.
@@ -1108,6 +1176,8 @@ daripada puluhan state transition.
 | Sprint + Roll bareng | Threshold beda | Samakan `0.2` |
 | Jump tidak jalan | `IsSprinting` false | Lari dulu |
 | Roll tapi meluncur | `AddMovementInput` tidak di-gate, atau Branch-nya salah tempat | Langkah 10 poin 7 — Branch `IsRolling` dipasang di node **`IA_Move`**, bukan `IA_Sprint` |
+| **Setelah roll selesai karakter jalan/sprint sendiri** padahal WASD sudah dilepas | Sisa kecepatan `Launch Character` (±275 cm/s) masih terbawa setelah `FinishRoll`; friksi/braking baru dipulihkan setelahnya, dan AnimBP memilih animasi dari **kecepatan** sehingga terlihat seperti "jalan sendiri" | `FinishRoll` ditutup **`Stop Movement Immediately`** (velocity dipaksa 0 tepat saat roll selesai). Timer `StopRollSlide` yang dulu mengembalikan friksi **0,35 s sebelum** roll selesai juga dihapus. Terverifikasi PIE: lepas WASD di tengah roll → berhenti di tempat; ditahan → lanjut lari dari 0. Ingat: **Play ulang dari awal** setelah compile |
+| Setelah roll masih terlihat **1–2 langkah jalan** padahal kapsulnya diam | **Blend Out → Blend Time** di `AM_Roll` masih `0.25` dtk **dan** `Speed` di AnimBP tidak dikunci: selama roll `Get Velocity` masih membaca dorongan (±283), jadi blend space di bawah montage memutar siklus lari; begitu montage lepas, pose lari itu tampil 1–2 frame | Dua-duanya wajib: (1) `AM_Roll` → **Asset Details → Blend Out → Blend Time = `0.0`** → **Ctrl+S**; (2) di `BP_A_Locomotion` EventGraph ditambah `Branch` + `Get Is Rolling` (`Class 'BP P Mr Victim'`) → `Set Speed = 0.0` saat roll (Langkah 5 poin 9). Terverifikasi PIE: `Speed` 0 sepanjang roll, kaki diam setelah roll (sisa 1 frame peralihan pose) |
 | Setelah landing karakter meluncur (gliding) | Velocity lari masih terbawa saat menyentuh tanah | Langkah 11 poin 5b: `Stop Movement Immediately` + `Delay 2.0` |
 | Bisa spam lompat setelah landing | `IA_Jump` belum di-gate | Langkah 11 poin 5c: Branch `NOT IsRecovering` di jalur `IA_Jump` |
 | Jalan saat diam | `Speed` dari input, bukan Velocity | Langkah 5 |
@@ -1119,10 +1189,12 @@ daripada puluhan state transition.
 # BAGIAN 4 — CHECKLIST DEFINITION OF DONE (INFO)
 
 - [ ] Semua 13 animasi: **track `root` = 0 di sumbu X/Y** (in-place), Loop sesuai Langkah 1B.
-- [ ] `Anim_Player_Rolling`: **in-place** (`Enable Root Motion` mati; track `root` dan `SKM_Manny_Simple` = 0); dorongan roll dari `Launch Character` 205 cm/s × 1,467 s ≈ 300 cm.
-- [ ] Jalur `IA_Dodge`: `Play Anim Montage` → `Set Ground Friction 0` → `Set Braking Deceleration Walking 0` → `Launch Character` (forward × 205) → `Set Timer`.
-- [ ] `FinishRoll`: `Set Is Rolling false` → `Set Ground Friction 8` → `Set Braking Deceleration Walking 1800`.
+- [ ] `Anim_Player_Rolling`: **in-place** (`Enable Root Motion` mati; track `root` dan `SKM_Manny_Simple` = 0); dorongan roll dari `Launch Character` 275 cm/s × ±1,4 s ≈ 385 cm.
+- [ ] Jalur `IA_Dodge`: `Play Anim Montage` → `Set Ground Friction 0` → `Set Braking Deceleration Walking 0` → `Launch Character` (forward × 275) → `Set Timer`.
+- [ ] `FinishRoll`: `Set Is Rolling false` → `Set Ground Friction 8` → `Set Braking Deceleration Walking 1800` → `Stop Movement Immediately` (velocity jadi 0 tepat saat roll selesai).
+- [ ] Variabel `RollPlayRate` (float, default **1.0**) menggerakkan `InPlayRate` kedua montage **dan** pembagi `Time` timer (`ReturnValue ÷ RollPlayRate`).
 - [ ] `BP_A_Locomotion` → `Root Motion Mode` = **Root Motion from Montages Only**.
+- [ ] `BP_A_Locomotion` EventGraph: `Set Direction` → `Branch` (`Get Is Rolling` dari `Class 'BP P Mr Victim'`) → True → `Set Speed = 0.0` (animasi lari tidak ikut "menunggu" di bawah montage roll).
 - [ ] Preview Blend Space tidak teleport saat control point digeser.
 - [ ] `BS_Locomotion`: Direction −180…180 + Wrap Input ✓, Speed 0…600, 11 sample.
 - [ ] `ABP_MrVictim`: 5 variabel, Blend Space Player → Slot → Output Pose.
@@ -1134,7 +1206,8 @@ daripada puluhan state transition.
 - [ ] Walk: `Set Max Walk Speed` di `IA_Walk → Started` = **110** (sama dengan sample Walk).
 - [ ] `IsWalking` blokir Sprint; `IsSprinting` izinkan Jump; `IsRolling` blokir Move.
 - [ ] `AM_Roll` diputar via Slot dan `FinishRoll` mengembalikan `IsRolling=false`.
-- [ ] `IA_Dodge` bercabang: `Velocity XY > 10` → `AM_Roll` (+ Launch 205); ≤ 10 → `AM_DodgeMenunduk` (tanpa launch).
+- [ ] `IA_Dodge` bercabang: `Velocity XY > 10` → `AM_Roll` (+ Launch 275); ≤ 10 → `AM_DodgeMenunduk` (tanpa launch).
+- [ ] `AM_Roll`: `Enable Auto Blend Out` ✓, **Blend Out → Blend Time = 0.0**, `Rate Scale` 1.0, slot `DefaultSlot`.
 - [ ] `AM_DodgeMenunduk` ada di folder animasi, slot `DefaultSlot`, `Enable Auto Blend Out` ✓.
 - [ ] Landing recovery: `EventOnLanded` → `Set IsRecovering true` → `Stop Movement Immediately` → `AM_JumpEnd` → `Delay 2.0` → `Set IsRecovering false`; `IA_Move` & `IA_Jump` ter-gate `NOT IsRecovering`.
 - [ ] Clamp diagonal bersyarat terpasang.
@@ -1176,6 +1249,14 @@ daripada puluhan state transition.
 | 2026-12-08 | 2 | **Base arm length disamakan ke 200 via MCP:** komponen SpringArm sudah 200, tapi inisialisasi BeginPlay masih hardcode 320 (menimpa komponen saat pertama play). Ketiga node BeginPlay `320 → 200`; `InterpSpeed` 10 → 15 agar target 450 lebih cepat tercapai saat Space ditahan (ingat: ketuk Space <0,2s tidak memicu Hold, jadi kamera tidak naik — harus ditahan). Compile & save sukses. Dokumentasi poin 5b, tabel panduan, checklist disamakan. |
 
 | 2026-12-08 | 2 | **Base arm length satu sumber via MCP:** nilai 200 tidak lagi diketik di banyak node. BeginPlay kini membaca `GetTargetArmLength` dari komponen SpringArm sekali ke variabel `BaseArmLength`, lalu `SetArmLengthCurrent`/`SetArmLengthTarget`/`SetTargetArmLength` (inisialisasi) dan target jalur `Completed` semuanya membaca `Get BaseArmLength`. Mengubah base cukup di Details komponen. Compile & save sukses, terverifikasi via MCP. Dokumentasi poin 5b–d, tabel panduan, checklist disamakan. |
+
+| 2026-12-08 | 2 | **Bug "jalan sendiri setelah roll" diperbaiki via MCP:** penyebabnya sisa kecepatan `Launch Character` setelah `FinishRoll` (AnimBP memilih animasi dari kecepatan, jadi sisa velocity = terlihat jalan/sprint tanpa tombol). Dihapus timer `StopRollSlide` (dulu mengembalikan friksi 0,35 s sebelum roll selesai → roll berhenti di tengah animasi) beserta node matematikanya, lalu `Launch Character.then` disambungkan langsung ke timer `FinishRoll`. `FinishRoll` ditutup **`Stop Movement Immediately`** (self ← `Get Character Movement`) setelah friksi 8 / braking 1800. Compile & save sukses. Sampling PIE dua skenario: lepas WASD di tengah roll → velocity 287 → **0** tepat di akhir roll (jarak berhenti, animSpeed 0); WASD ditahan → 0 → 450 dalam ±0,35 s. Dokumentasi: alur `IA_Dodge` + `FinishRoll`, catatan timer, troubleshooting, checklist, angka launch 205 → 275 (sesuai aset). |
+
+| 2026-12-08 | 2 | **Akar bug ditemukan: PlayRate vs panjang aset.** `ReturnValue` dari `Play Anim Montage` = panjang **aset** (1,4667 dtk), bukan durasi setelah `InPlayRate`. Dengan `InPlayRate` 1,5 animasi selesai 0,98 dtk tapi lock roll tetap 1,47 dtk → 0,49 dtk terakhir karakter meluncur dengan animasi lari setelah montage habis (terlihat "jalan sendiri" walau WASD dilepas). Perbaikan via MCP: variabel float **`RollPlayRate`** (kategori `Locomotion`, CDO default **1.0**) → `Get RollPlayRate` disambungkan ke `InPlayRate` kedua `Play Anim Montage`, dan node **Divide** (`ReturnValue ÷ RollPlayRate`) → `Time` kedua timer `FinishRoll`. Uji PIE: rate 1.0 lock ±1,45 dtk; rate 1.5 lock ±0,95 dtk (sama dengan durasi animasi), velocity 0 tepat di akhir. Compile & save sukses. |
+
+| 2026-12-08 | 2 | **Sisa "dua langkah" setelah roll diperbaiki via MCP:** `AM_Roll` punya `blend_out` **BlendTime = 0.25** (HermiteCubic). Setelah montage habis, pose roll masih dicampur ke pose locomotion 0,25 dtk; frame pertama campuran memakai pose lari karena `Speed` baru 0 sesudah roll selesai → terlihat 1–2 langkah walau kapsul diam. Diperbaiki: `blend_out.blend_time` di-set **0.0** lalu `save_asset(..., only_if_is_dirty=False)` sukses (terverifikasi `BlendTime=0.000000`). Dokumentasi: peringatan di Langkah 11 poin 1, troubleshooting, checklist. |
+
+| 2026-12-08 | 2 | **Sisa "dua langkah" tuntas — akar sebenarnya di AnimBP.** Pengukuran PIE resolusi 0,02 dtk menunjukkan `Speed` AnimBP masih **283** pada frame roll berakhir (dihitung dari `Get Velocity` = dorongan `Launch Character`), lalu jatuh ke 0 satu frame kemudian; blend space di bawah montage sepanjang roll sedang memutar **siklus lari**, sehingga saat montage lepas pose lari tampil 1–2 frame (tulang kaki bergerak 45 & 42 unit, lalu 0). Perbaikan via MCP di `BP_A_Locomotion` EventGraph: rantai sekarang `Cast → Set Speed → Set Direction → Branch` dengan kondisi `Get Is Rolling` (**`Class 'BP PMrVictim'`**, `self` ← pin `As BP P Mr Victim`) → True → `Set Speed = 0.0`. Tidak ada perubahan di `BP_P_MrVictim` dan tidak ada `Event Tick`. Verifikasi PIE: jalan/sprint `Speed` = velocity (450); selama roll `Speed` = **0**; roll dengan W ditahan → setelah roll naik 0 → 351 dan kaki hanya 1 frame peralihan pose. Compile & `save_asset` sukses. Dokumentasi: Langkah 5 poin 9–10 + rangkuman kabel + kotak ⚠️, troubleshooting, checklist. |
 
 ### Langkah berikutnya (Milestone 3)
 
