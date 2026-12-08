@@ -1,9 +1,13 @@
 # Pembelajaran Sistem Debug Info
 
-> **Sistem Debug — Menampilkan nilai variabel di layar (3D text)**
+> **Sistem Debug — Menampilkan nilai variabel di layar (Screen Space UI / UMG)**
 > Proyek: *EpicOfMrVictim* · UE 5.9 · 100% Blueprint · Actor terpisah di level `Basic`.
 > **Prasyarat:** Milestone 1 & 2 selesai (`BP_P_MrVictim` sudah punya `IA_Walk`/`IA_Sprint`,
 > `ArmLengthCurrent`/`ArmLengthTarget`, dan `IsSprinting`).
+>
+> ⚠️ **Versi terbaru (2026-12-08):** teks debug sekarang tampil sebagai **Screen Space UI**
+> lewat Widget Blueprint `WBP_DebugInfo` (bukan lagi teks 3D `TextRenderComponent` di world space).
+> `TextRender` lama tetap ada di actor tetapi disembunyikan. Lihat **BAGIAN 1B**.
 
 Sistem ini menampilkan 4 nilai secara live di atas sphere:
 
@@ -120,13 +124,70 @@ Buka tab **EventGraph**:
 
 ---
 
+# BAGIAN 1B — PINDAH KE SCREEN SPACE UI (UMG)
+
+Tujuan: teks debug tampil sebagai UI layar (UMG) di sudut kanan atas, bukan teks 3D yang
+menempel di dunia dan ikut bergerak/berputar bersama kamera.
+
+## ✅ Langkah 8 — Buat Widget Blueprint `WBP_DebugInfo`
+
+**KERJAKAN:**
+
+1. Content Browser → folder `Content/UI` (buat bila belum ada) → klik kanan →
+   **User Interface → Widget Blueprint** → pilih **User Widget** → nama `WBP_DebugInfo`.
+2. Buka `WBP_DebugInfo` → tab **Designer**:
+   - Dari **Palette**, drag **Canvas Panel** ke `Hierarchy` sebagai root.
+   - Drag **Text** (TextBlock) ke dalam Canvas Panel → rename **`DebugText`**.
+3. Pilih `DebugText` → panel **Details**:
+   - **Content → Text:** `Max Walk Speed: 0` (teks awal, nanti ditimpa kode).
+   - **Appearance → Font → Size:** `20`.
+   - **Appearance → Color and Opacity:** putih.
+   - **Appearance → Shadow Offset:** `1, 1`; **Shadow Color and Opacity:** hitam (alpha ±0,75).
+   - **Is Variable ✓** (waJIB: di panel Graph, klik kanan `DebugText` → **Expose as Variable**
+     bila belum aktif).
+4. Atur posisi di layar: pilih `DebugText` → di panel **Details → Slot (Canvas Panel Slot)**:
+   - **Anchors:** titik kanan-atas (preset kanan atas).
+   - **Alignment:** `1, 0`; **Position X = −40**, **Y = 40**; **Size To Content ✓**.
+5. **Compile** lalu **Save**.
+
+🔍 **CEK:** `DebugText` muncul di daftar **My Blueprint → VARIABLES** dengan tipe TextBlock.
+
+## ✅ Langkah 9 — Sambungkan ke `BP_DebugInfo`
+
+**KERJAKAN:**
+
+1. Buka `BP_DebugInfo` → **My Blueprint → VARIABLES → +**:
+   - `DebugWidgetRef` → tipe **WBP_DebugInfo** (Object Reference) → kategori `Debug`.
+   - `DebugTextRef` → tipe **TextBlock** (Object Reference) → kategori `Debug`.
+2. Di **EventGraph**, lanjutkan exec dari `Set Timer by Function Name`:
+   `Create Widget` (Class = `WBP_DebugInfo`) → `Add to Viewport` → `Cast To WBP_DebugInfo`
+   → `Get DebugText` → `Set DebugTextRef`.
+   - `Return Value` milik `Create Widget` masuk ke pin `self` `Add to Viewport` **dan** pin
+     `Object` cast.
+3. Masih di EventGraph, sembunyikan teks 3D lama: `Get TextRender` → `Set Visibility`
+   (`bNewVisibility = false`), disambung setelah `Set DebugTextRef`.
+4. Buka fungsi `UpdateDebugText`:
+   - **Hapus** node `Get Component by Class (TextRender)`, `Cast To TextRenderComponent`,
+     dan `Set Text` milik TextRender.
+   - Exec `Cast To CharacterMovementComponent → then` sekarang langsung ke node
+     **`Set Text` milik TextBlock** (`Widget|SetText(Text)`).
+   - `Get DebugTextRef` masuk ke pin `self`; hasil `To Text (String)` masuk ke pin `InText`.
+5. **Compile** (tanpa error) → **Save**.
+
+🔍 **CEK (PIE):** teks tampil di kanan atas layar sebagai UI, mengikuti resolusi layar,
+dan teks 3D di atas sphere **hilang**. Nilai tetap berubah 10×/detik.
+
+---
+
 # BAGIAN 2 — REFERENSI (INFO)
 
 ## Konsep Dasar (INFO)
 
 Actor debug **terpisah** dari `BP_P_MrVictim` supaya tidak mengotori Blueprint karakter dan bisa
-dihapus dari level rilis tanpa menyentuh logika game. Sphere hanya penanda posisi; informasi
-sebenarnya adalah teks 3D (`TextRenderComponent`) yang diperbarui 10×/detik lewat timer.
+dihapus dari level rilis tanpa menyentuh logika game. Sphere hanya penanda posisi. Informasi
+sebenarnya adalah **teks UI layar** (`TextBlock` di dalam `WBP_DebugInfo`) yang ditambahkan ke
+viewport sekali di BeginPlay dan diperbarui 10×/detik lewat timer. Versi lama memakai teks 3D
+(`TextRenderComponent`) di world space; komponen itu sekarang hanya disembunyikan.
 
 ## Alasan Pemilihan Node ("The Why") (INFO)
 
@@ -137,22 +198,30 @@ sebenarnya adalah teks 3D (`TextRenderComponent`) yang diperbarui 10×/detik lew
 | Timer 0.1s looping, bukan `Event Tick` | 10×/detik cukup untuk dibaca manusia; hemat CPU di i5-3470 | Tick 60×/detik membuang budget CPU |
 | `Get Component by Class` untuk CharMove & teks | Tidak tergantung nama variabel komponen | Harus tahu nama variabel komponen target |
 | `Round` → `To String (Integer)` | Teks bersih: `510`, bukan `509.9999` | Angka panjang berdesimal memenuhi layar |
-| Node `Set Text` kategori TextRender | Satu-satunya setter teks yang benar untuk komponen ini | Node `Set Text` widget tidak akan nyambung |
+| **UMG (`WBP_DebugInfo` + `Add to Viewport`)** | Teks selalu menghadap kamera, tetap tajam di resolusi apa pun, posisi tetap di layar | TextRender adalah teks 3D: mengecil/miring menjauhi kamera dan tidak terbaca |
+| **`DebugTextRef` disimpan sekali dari cast** | Update 10×/detik cukup memakai referensi yang sudah ada | Cast + `Get Widget from Name` tiap update membuang waktu CPU |
+| **`TextRender` disembunyikan, bukan dihapus** | Perubahan kecil, mudah dibalik, komponen tetap ada untuk perbandingan | Menghapus komponen mengubah SCS actor dan sulit dikembalikan |
+| **Timer 0.1s tetap dipakai** | Sudah event-driven sesuai aturan proyek | Menambah tick atau binding tiap frame melanggar aturan low-spec |
 
 ## Alur Logika (Flow) (INFO)
 
-**BeginPlay:** ambil pawn → cast → simpan → mulai timer.
+**BeginPlay:** ambil pawn → cast → simpan → mulai timer → `Create Widget` → `Add to Viewport`
+→ cast widget → simpan `DebugTextRef` → sembunyikan `TextRender`.
 **Tiap 0,1 detik (`UpdateDebugText`):** cek `PlayerRef` valid → (tidak valid: cast ulang) →
-baca 4 nilai → ubah jadi teks → `Set Text`.
+baca 4 nilai → ubah jadi teks → `Set Text` pada `DebugTextRef`.
 
-Exec mengalir `IsValid → CastCharMove → CastTextRender → SetText`; data mengalir dari `PlayerRef`
-ke semua getter. Node Cast **harus** ada di jalur exec agar outputnya sah dipakai node berikutnya.
+Exec mengalir `IsValid → CastCharMove → SetText(TextBlock)`; data mengalir dari `PlayerRef`
+ke semua getter, dan hasil `To Text` masuk ke pin `InText`. Node Cast **harus** ada di jalur exec
+agar outputnya sah dipakai node berikutnya.
 
 ## Catatan Performa Low-Spec (INFO)
 
 - Update 10×/detik dengan 4 getter float: nyaris nol biaya, tetapi tetap **jangan taruh aktor ini
   di level rilis** — hapus dari map build final atau jangan place sama sekali.
-- Satu `TextRenderComponent`, satu material font default: tidak menambah draw call berarti.
+- Satu widget UMG kecil (satu TextBlock): satu draw call UI, sangat ringan untuk GT 640.
+  Tidak ada animasi, tidak ada property binding (binding akan dievaluasi tiap frame).
+- `TextRenderComponent` lama tidak lagi tampil (visibility off), jadi tidak ada teks 3D yang
+  dirender dua kali.
 - Sphere memakai mesh bawaan engine (1 material).
 
 ---
@@ -167,13 +236,20 @@ ke semua getter. Node Cast **harus** ada di jalur exec agar outputnya sah dipaka
 | Teks terbalik / tidak terbaca | Rotasi actor salah menghadap | Putar actor **Yaw 180°** |
 | `Max Walk Speed` tidak berubah saat sprint | Yang dibaca CharMove default, bukan node Set | Baca dari `Get Max Walk Speed` milik komponen CharMove (langkah 5), bukan angka ketik |
 | Teks muncul tapi nilai beku | Timer tidak looping / `bLooping` tidak dicentang | Centang `bLooping ✓` pada node timer di BeginPlay |
+| Teks UI tidak muncul sama sekali | `Add to Viewport` tidak tersambung ke exec `Create Widget`, atau widget tidak dibuat | Pastikan rantai exec `Create Widget → Add to Viewport → Cast → Set DebugTextRef` utuh |
+| Crash/error "None" saat `Set Text` | `DebugTextRef` kosong (cast widget gagal / nama widget salah) | Cek nama widget persis `DebugText` dan `Is Variable ✓` di `WBP_DebugInfo` |
+| Teks dobel (3D + UI) | `Set Visibility` pada `TextRender` tidak terpasang | Sambungkan `Get TextRender → Set Visibility (false)` di BeginPlay |
+| Teks menumpuk di tengah, bukan pojok | Anchors/Alignment slot salah | Set anchors kanan-atas, alignment `1,0`, position `−40, 40`, Size To Content ✓ |
 
 ---
 
 # BAGIAN 4 — CHECKLIST DEFINITION OF DONE
 
 - [ ] `BP_DebugInfo` ada di `Content/Blueprints/BP_Debug/` dengan komponen Sphere + TextRender.
-- [ ] Variabel `PlayerRef` ter-cast sekali di BeginPlay (+ retry saat tidak valid).
+- [ ] `WBP_DebugInfo` ada di `Content/UI/` dengan root Canvas Panel dan `TextBlock` bernama `DebugText` (Is Variable ✓).
+- [ ] `DebugText` ter-anchor kanan-atas dan tampil sebagai UI layar (bukan teks 3D).
+- [ ] `TextRender` lama disembunyikan (`Set Visibility false`).
+- [ ] Variabel `PlayerRef`, `DebugWidgetRef`, `DebugTextRef` ter-cast/simpan sekali di BeginPlay (+ retry `PlayerRef` saat tidak valid).
 - [ ] Timer `UpdateDebugText` 0.1s looping; tanpa `Event Tick`.
 - [ ] Teks menampilkan Max Walk Speed, Current Speed, Target Arm Length, Current Arm Length.
 - [ ] PIE: nilai berubah saat jalan/sprint; compile tanpa error.
@@ -187,3 +263,4 @@ ke semua getter. Node Cast **harus** ada di jalur exec agar outputnya sah dipaka
 | Tanggal | Perubahan |
 |---|---|
 | 2026-12-08 | Sistem dibuat & dipasang via MCP: `BP_DebugInfo` (sphere + TextRender) di `Content/Blueprints/BP_Debug/`, ditempatkan di level `Basic` (250, −250, 150). Pola jembatan: Cast ke `BP_P_MrVictim` sekali + simpan `PlayerRef` (retry tiap update bila kosong). Verifikasi PIE: teks terbaca live (`Max Walk Speed: 450 / Current Speed: 0 / Target Arm Length: 200 / Current Arm Length: 200` saat idle). |
+| 2026-12-08 | **Pindah ke Screen Space UI.** Dibuat `WBP_DebugInfo` di `Content/UI/` (Canvas Panel + TextBlock `DebugText`, anchor kanan-atas, font 20, shadow). `BP_DebugInfo` menambah variabel `DebugWidgetRef` + `DebugTextRef`; BeginPlay: `Create Widget → Add to Viewport → Cast → Set DebugTextRef`, lalu `TextRender` disembunyikan. `UpdateDebugText`: `Set Text` TextRender diganti `Set Text` milik TextBlock. Verifikasi PIE via Python: `DebugText` berisi `Max Walk Speed: 450 / Current Speed: 0 / Target Arm Length: 200 / Current Arm Length: 200`, `TextRender` visible = false. |
