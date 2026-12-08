@@ -634,7 +634,47 @@ Buka `AM_Roll`: preview karakter berguling, ada track **`DefaultGroup:DefaultSlo
 4. Buat fungsi `FinishRoll` (di My Blueprint → Functions) yang isinya hanya:
    `Set IsRolling = false`.
 
+5. **Landing recovery 2 detik — berhenti dulu setelah mendarat**
+
+> ✅ Sudah dipasang lewat MCP.
+>
+> Tanpa ini, kecepatan lari masih terbawa saat kaki menyentuh tanah: karakter **meluncur (gliding)**
+> dan bisa langsung lompat lagi (spam lompat). Rantai di bawah menghentikan gerak saat mendarat,
+> lalu mengunci gerak + lompat selama **2 detik**.
+
+**a. Buat variabel baru**
+
+1. Panel **My Blueprint → VARIABLES → +** → nama `IsRecovering`, tipe **Boolean**, default **false**.
+
+**b. Pasang rantai saat mendarat** (di jalur `EventOnLanded` yang sudah ada)
+
+1. Putus kabel dari `Set IsJumping (false)` ke `Play Anim Montage (AM_JumpEnd)`.
+2. Tambah node **`Set IsRecovering`** → centang **`true`**. Sambungkan:
+   `Set IsJumping.then` → `Set IsRecovering.execute`.
+3. Tambah node **`Stop Movement Immediately`**. Sambungkan `then` → `execute`.
+   Pin **`self`** ← `Get Character Movement` (sama seperti Langkah 9).
+4. Sambungkan `Stop Movement Immediately.then` → `Play Anim Montage (AM_JumpEnd).execute`.
+5. Tambah node **`Delay`**, isi **`Duration = 2.0`**. Sambungkan `AM_JumpEnd.then` → `Delay.execute`.
+6. Tambah node **`Set IsRecovering`** → **`false`**. Sambungkan `Delay.then` → `execute`.
+
+```
+EventOnLanded ──► Set IsJumping(false) ──► Set IsRecovering(true)
+   ──► Stop Movement Immediately ──► Play Anim Montage (AM_JumpEnd)
+   ──► Delay (2.0) ──► Set IsRecovering(false)
+```
+
+**c. Kunci gerak & lompat selama recovery**
+
+1. Di jalur **`IA_Move`**: sisipkan **Branch** baru **sebelum** gate `IsRolling` yang sudah ada.
+   - `IA_Move.Triggered` → `Branch.execute`
+   - `Get IsRecovering` → **`NOT Boolean`** → `Branch.Condition`
+   - `Branch.then` → gate `IsRolling` lama
+2. Di jalur **`IA_Jump`**: sisipkan **Branch** yang sama **antara** Branch `IsSprinting` dan `Jump`.
+   - `Get IsRecovering` yang sama boleh dipakai lagi → `NOT Boolean` → `Branch.Condition`
+
 🔍 **CEK:** Space diam = roll. Space + WASD lama = lari. TAB/Middle Mouse saat lari = lompat.
+Lari → lompat → mendarat: karakter **berhenti di tempat** (tidak meluncur), **2 detik tidak bisa
+jalan/lompat**, lalu bisa bergerak lagi.
 
 ---
 
@@ -1003,6 +1043,8 @@ daripada puluhan state transition.
 | Sprint + Roll bareng | Threshold beda | Samakan `0.2` |
 | Jump tidak jalan | `IsSprinting` false | Lari dulu |
 | Roll tapi meluncur | `AddMovementInput` tidak di-gate, atau Branch-nya salah tempat | Langkah 10 poin 7 — Branch `IsRolling` dipasang di node **`IA_Move`**, bukan `IA_Sprint` |
+| Setelah landing karakter meluncur (gliding) | Velocity lari masih terbawa saat menyentuh tanah | Langkah 11 poin 5b: `Stop Movement Immediately` + `Delay 2.0` |
+| Bisa spam lompat setelah landing | `IA_Jump` belum di-gate | Langkah 11 poin 5c: Branch `NOT IsRecovering` di jalur `IA_Jump` |
 | Jalan saat diam | `Speed` dari input, bukan Velocity | Langkah 5 |
 | W+D cepat | Clamp belum ada | Langkah 10 poin 2 |
 | Gamepad sedikit jadi penuh | Normalize tanpa Branch | Langkah 10 poin 2 |
@@ -1028,6 +1070,7 @@ daripada puluhan state transition.
 - [ ] `AM_Roll` diputar via Slot dan `FinishRoll` mengembalikan `IsRolling=false`.
 - [ ] `IA_Dodge` bercabang: `Velocity XY > 10` → `AM_Roll` (+ Launch 205); ≤ 10 → `AM_DodgeMenunduk` (tanpa launch).
 - [ ] `AM_DodgeMenunduk` ada di folder animasi, slot `DefaultSlot`, `Enable Auto Blend Out` ✓.
+- [ ] Landing recovery: `EventOnLanded` → `Set IsRecovering true` → `Stop Movement Immediately` → `AM_JumpEnd` → `Delay 2.0` → `Set IsRecovering false`; `IA_Move` & `IA_Jump` ter-gate `NOT IsRecovering`.
 - [ ] Clamp diagonal bersyarat terpasang.
 - [ ] Tidak ada `Event Tick` gameplay baru.
 - [ ] PIE: Idle/Walk/Jog/Sprint/Jump/Roll berfungsi, `stat unit` < 33 ms.
@@ -1057,6 +1100,8 @@ daripada puluhan state transition.
 | 2026-12-08 | 2 | **Perbaikan Root Motion 2 via MCP:** (a) lari tersendat saat WASD saja karena Speed dasar 400 berada di tengah sample Walk 300 / Run 600 → 9 sample Run di `BP_A_BS_Locomotion` dipindah ke **510** (kecepatan alami animasi ±508 cm/s), dua `Set Max Walk Speed` 400 → **510**, default `Max Walk Speed` 300 → **510**. (b) Roll tidak pernah memakai root motion karena bone root skeleton = `SKM_Manny_Simple` (bukan `root`) → `Anim_Player_Rolling` dibuat **in-place total**, dorongan dipindah ke `Launch Character` (forward × 205) dengan `Ground Friction`/`Braking Deceleration` 0 selama roll dan dikembalikan di `FinishRoll`. Compile `BS_UP_TO_DATE`, uji PIE: velocity 205 bertahan, kapsul bergerak 205 cm/detik. |
 | 2026-12-08 | 2 | **Perbaikan 3 via MCP — walk pelan & dua tipe dodge:** (a) `Anim_Player_Cowok_Jalan_Ke_Depan` panjangnya **1,333 s** dengan perpindahan 140 cm → kecepatan alami **105 cm/s**, jadi sample Walk di `BP_A_BS_Locomotion` dan `Set Max Walk Speed` pada `IA_Walk → Started` diturunkan **300 → 110** (kaki tidak selip, jalan terasa santai). (b) Dibuat `AM_DodgeMenunduk` dari `Anim_Player_DodgeMenunduk_WhileNotMoving` (0,6 s, slot `DefaultSlot`, auto blend out). Jalur `IA_Dodge` diberi Branch baru `Velocity XY > 10`: **bergerak → `AM_Roll`** (friksi 0 + `Launch Character` forward × 205 seperti sebelumnya), **diam → `AM_DodgeMenunduk`** (montage + timer `FinishRoll`, tanpa launch). Node baru: `GetVelocity`, `VectorLengthXY`, `Greater(>)`, `PlayAnimMontage` (dodge), `SetTimerByFunctionName` (dodge). Compile `BS_UP_TO_DATE`, semua aset disimpan. |
 | 2026-12-08 | 2 | **Perbaikan Blend Out AM_Roll via MCP:** inspeksi menunjukkan `AM_Roll` punya 1 section `Default` (0 → 1,4667 s) yang sama panjang seluruh `Anim_Player_Rolling` (1,4667 s) — slide bukan section terpisah, melainkan pose tail roll. Penyebab overlap: blend-out `AlphaBlendArgs` pada `AM_Roll` bernilai `blend_time = 0,25 s` (HermiteCubic), sehingga pose tail masih ter-blend ke idle/standing ~0,25 s setelah montage selesai (padahal karakter sudah keluar dari state roll). Diperbaiki: property `blend_out` (AlphaBlend) `blend_time` di-set **0** lewat `get_editor_property('blend_out')` → `set_editor_property('blend_time', 0.0)` → `set_editor_property('blend_out', ...)`, lalu `EditorAssetLibrary.save_asset('/Game/3D_Animations/FIKIFOW_Souls_Locomotions/AM_Roll')`. Verifikasi ulang: `blend_time = 0,0`, `get_blend_out_args().blend_time = 0,0`; slot track `DefaultGroup:DefaultSlot` tidak punya blend-out property tersendiri. |
+
+| 2026-12-08 | 2 | **Landing recovery 2 detik via MCP:** rantai `EventOnLanded` dilengkapi — `Set IsJumping(false)` → `Set IsRecovering(true)` → `Stop Movement Immediately` (self ← `Get Character Movement`) → `AM_JumpEnd` → `Delay 2.0` → `Set IsRecovering(false)`. `IA_Move` dan `IA_Jump` di-gate dengan Branch `NOT IsRecovering` agar tidak gliding dan tidak bisa spam lompat. Compile & save sukses, terverifikasi via MCP. Dokumentasi: Langkah 11 poin 5, 2 troubleshooting, 1 checklist. |
 
 ### Langkah berikutnya (Milestone 3)
 
