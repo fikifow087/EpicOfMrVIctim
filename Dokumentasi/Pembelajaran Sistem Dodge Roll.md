@@ -180,6 +180,186 @@ harus dihitung ulang setiap kali animasi diubah, jadi metode notify lebih aman.
 
 ---
 
+# MILESTONE 2 — KONSEKUTIF DODGE ROLL (SPAM SPASI)
+
+> Target: seperti Dark Souls — kalau spasi dipencet berulang, roll berikutnya langsung
+> dimulai secara mulus begitu roll pertama mencapai **frame 28** (0,933 detik @30fps).
+> Roll tetap bisa selesai normal kalau tidak ada input.
+
+## Konsep Dasar
+
+Ada 3 ide yang dipakai:
+
+1. **Input Buffer** — tekanan spasi saat masih rolling tidak dibuang, tapi disimpan di
+   variabel `bRollQueued`.
+2. **Combo Window** — jendela waktu (frame 28 sampai akhir montage) di mana chain diizinkan,
+   ditandai `bCanChain`.
+3. **Restart Roll** — kalau buffer ada saat window terbuka, seluruh logika mulai roll
+   dijalankan ulang lewat satu fungsi `StartRoll`.
+
+```
+[SPASI DITEKAN saat IsRolling]
+   bRollQueued = true
+   TryChainRoll  (langsung chain kalau window sudah terbuka)
+
+[FRAME 28 - Notify State Begin]
+   bCanChain = true
+   TryChainRoll
+
+[TryChainRoll]
+   if bCanChain AND bRollQueued:
+      bRollQueued = false, bCanChain = false
+      Clear Timer (RollTimerHandle)   <-- timer roll lama WAJIB dibatalkan
+      StartRoll                        <-- roll baru dari frame 0
+```
+
+## Alasan Pemilihan Node ("The Why")
+
+| Keputusan | Kenapa | Kalau tidak |
+|---|---|---|
+| Buffer `bRollQueued` | Input awal (sebelum frame 28) tetap dihargai | Spam yang ditekan terlalu cepat hilang sia-sia |
+| Window `AnimNotifyState` (28 → akhir) | Jendela punya durasi; hanya butuh event Begin & End | Notify instan di 28 tidak menangkap input setelah frame 28 |
+| Fungsi `StartRoll` | Satu logika dipakai dua jalur (input & chain) | Menyalin node roll → mudah lupa satu node |
+| `Clear and Invalidate Timer by Handle` | Timer `FinishRoll` lama akan mematikan `IsRolling` di tengah roll baru | Karakter berhenti/mematung di tengah chain |
+| `RollTimerHandle` disimpan | Timer by Function Name mengembalikan handle yang bisa dibatalkan | Timer lama tidak bisa dimatikan |
+| Chain lewat notify, bukan Tick | Event-driven sesuai aturan proyek | Tick 60×/detik membuang CPU i5-3470 |
+
+## Alur Logika (Flow)
+
+```
+IA_Dodge (Triggered)
+ ├─ IsRolling = false → Set IsRolling = true → pilih roll/dodge-diam → StartRoll
+ └─ IsRolling = true  → Set bRollQueued = true → TryChainRoll
+
+Notify State AN_RollChainWindow (28..44)
+ ├─ Begin → Set bCanChain = true  → TryChainRoll
+ └─ End   → Set bCanChain = false
+
+TryChainRoll
+ └─ if (bCanChain AND bRollQueued)
+        → reset flag → batalkan timer → StartRoll
+```
+
+---
+
+## Langkah Praktis
+
+### Langkah 1 — Tambah 3 variabel
+
+`MrVictim_BP_C` → **My Blueprint → VARIABLES → +**:
+
+| Nama | Tipe | Default |
+|---|---|---|
+| `bRollQueued` | Boolean | false |
+| `bCanChain` | Boolean | false |
+| `RollTimerHandle` | Timer Handle | (kosong) |
+
+💡 `Timer Handle` dicari di daftar tipe variabel dengan mengetik `Timer Handle`.
+
+### Langkah 2 — Jadikan mulai-roll satu fungsi `StartRoll`
+
+1. Buka `MrVictim_BP_C` → **EventGraph**.
+2. Pilih (Ctrl+klik) 5 node roll berikut:
+   - `Play Anim Montage` (montage `Anim_Player_Rolling_AM`)
+   - `Set Ground Friction` (`0`)
+   - `Set Braking Deceleration Walking` (`0`)
+   - `Launch Character`
+   - `Set Timer by Function Name` (`FinishRoll`)
+3. Klik kanan → **Collapse to Function** → beri nama **`StartRoll`**.
+4. Buka fungsi `StartRoll` yang baru. Di ujung rantai, tambahkan
+   **Set RollTimerHandle** ← `Return Value` dari `Set Timer by Function Name`.
+5. Kembali ke EventGraph: pastikan pemanggil lama sekarang lewat node **Start Roll**
+   (Collapse biasanya menyambung otomatis; cek exec dan pin datanya).
+
+🔍 **CEK:** Compile. EventGraph tidak lagi berisi 5 node tadi, melainkan satu node `Start Roll`.
+
+### Langkah 3 — Buffer input di `IA_Dodge`
+
+Di EventGraph, pada cabang `Branch` yang memeriksa **IsRolling** (node `IfThenElse` setelah
+event `IA_Dodge → Triggered`):
+
+- Cabang **then** (artinya sedang rolling) yang tadinya kosong → tambahkan:
+  **Set bRollQueued = true** → panggil fungsi **`TryChainRoll`**.
+- Cabang **else** (tidak rolling) → biarkan seperti sekarang.
+
+### Langkah 4 — Fungsi `TryChainRoll`
+
+Buat fungsi baru di `MrVictim_BP_C` bernama **`TryChainRoll`**:
+
+1. **Branch** dengan Condition = hasil **AND** dari `bCanChain` dan `bRollQueued`.
+2. Jika **true**:
+   - **Set bRollQueued = false**
+   - **Set bCanChain = false**
+   - **Clear and Invalidate Timer by Handle** (Handle ← `RollTimerHandle`)
+   - panggil **`StartRoll`**
+3. Jika **false**: kosongkan.
+
+### Langkah 5 — Anim Notify State di frame 28
+
+1. Content Browser → folder animasi → **New → Blueprint Class** → parent **`AnimNotifyState`**
+   → nama **`AN_RollChainWindow`**.
+   💡 Di sini justru **NotifyState** yang benar, karena kita butuh jendela dengan durasi.
+2. Buka `AN_RollChainWindow` → **My Blueprint → FUNCTIONS → Override**:
+   - **Received Notify Begin**
+   - **Received Notify End**
+3. Di **Begin**: `Mesh Comp` → **Get Owner** → **Cast To MrVictim_BP_C** →
+   **Set bCanChain = true** → **Try Chain Roll**.
+4. Di **End**: cast yang sama → **Set bCanChain = false**.
+5. **Compile → Save.**
+
+### Langkah 6 — Pasang window di montage
+
+1. Buka `Anim_Player_Rolling_AM`.
+2. Di track **Notifies**, klik kanan tepat di **frame 28** → **Add Notify State…** →
+   pilih **`AN_RollChainWindow`**.
+3. Tarik ujung kanan notify state sampai **frame 44** (akhir montage).
+4. **Save.**
+
+🔍 **CEK:** Di timeline terlihat kotak notify state membentang dari 28 sampai 44.
+
+### Langkah 7 — Uji & tuning
+
+1. **Play** (1280×720).
+2. Spam spasi → roll pertama jalan, dan begitu lewat frame 28 roll kedua langsung mulai
+   tanpa jeda/mematung.
+3. Diamkan tanpa spam → roll selesai normal lalu blend ke idle/sprint.
+
+Tuning yang bisa dicoba:
+
+- Window terlalu cepat/lambat → geser start notify state (frame 28 = 0,933 s).
+- Chain terasa patah-patah → naikkan **Blend In** montage (sekarang 0,15) atau **Blend Out**.
+- Terlalu jauh meluncur saat chain → turunkan angka `500` di `Launch Velocity`.
+- Ingin chain hanya sekali lalu harus lepas spasi → tambahkan syarat `bReleased` di buffer.
+
+## Catatan Performa Low-Spec
+
+- Tidak ada `Event Tick`: semua reaksi dari input event dan Anim Notify State.
+- Hanya 3 variabel kecil (2 bool + 1 handle); notify state hanya punya Begin/End (Tick tidak dipakai).
+- `StartRoll` dipanggil paling banyak beberapa kali per detik saat spam → biaya sangat kecil.
+
+## Troubleshooting
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Roll kedua tidak pernah terjadi | `bCanChain` tidak pernah true | Pastikan notify state Begin terpasang & memanggil `Set bCanChain = true` |
+| Roll kedua terjadi tapi karakter mematung/berhenti di tengah | Timer `FinishRoll` lama masih jalan | Tambahkan `Clear and Invalidate Timer by Handle` sebelum `StartRoll` |
+| Animasi roll kedua tidak dari awal | `Play Anim Montage` tidak me-restart montage | Tambahkan **Stop All Montages** (blend 0) di `TryChainRoll` sebelum `StartRoll` |
+| Chain terus-terusan tanpa menekan spasi | `bRollQueued` tidak di-reset | Set `bRollQueued = false` di `TryChainRoll` |
+| Chain terjadi terlalu cepat (karakter masih jatuh) | Window terlalu dini | Geser start window ke frame 28 atau lebih |
+| Karakter mematung setelah roll | `Enable Auto Blend Out` montage mati | Centang kembali di Details montage |
+| Crash/aneh saat chain | Memanggil Play Montage dari dalam notify | Ganti `StartRoll` di `TryChainRoll` dengan `Set Timer by Function Name` (`StartRoll`, 0.0, non-looping) agar dijalankan frame berikutnya |
+
+## Checklist Definition of Done (Milestone 2)
+
+- [ ] Variabel `bRollQueued`, `bCanChain`, `RollTimerHandle` ada.
+- [ ] Logika mulai roll sudah jadi fungsi `StartRoll` dan dipakai input + chain.
+- [ ] `AN_RollChainWindow` (AnimNotifyState) terpasang di montage frame 28–44.
+- [ ] Spam spasi → chain mulus; tanpa input → roll selesai normal.
+- [ ] Tidak ada `Event Tick` baru.
+- [ ] Dokumentasi ini diperbarui bila frame window atau nilai launch berubah.
+
+---
+
 ## Catatan Perubahan
 
 | Tanggal | Perubahan |
@@ -187,4 +367,5 @@ harus dihitung ulang setiap kali animasi diubah, jadi metode notify lebih aman.
 | 2026-12-11 | Dokumen dibuat. Diagnosis: `GroundFriction`/`BrakingDecelerationWalking` baru dikembalikan saat montage selesai (frame 44) sehingga kapsul meluncur saat bangun (mulai frame 26). Solusi: Anim Notify di frame 26 → `StopRollSlide` + `Stop Movement Immediately`. |
 | 2026-12-12 | Nama aset diseragamkan mengikuti proyek: `Anim_Player_Rolling_ANotify` (sebelumnya ditulis `AN_RollStopSlide`). Tidak ada aset yang di-rename. |
 | 2026-12-12 | Dicek via MCP: Bagian C sudah terpasang di `FinishRoll` (`... → Set BrakingDecelerationWalking 1800 → Stop Movement Immediately`). Tidak ada perubahan graph. |
+| 2026-12-12 | **Milestone 2 ditulis**: konsekutif dodge roll dengan input buffer (`bRollQueued`), combo window `AN_RollChainWindow` (AnimNotifyState frame 28–44), fungsi `StartRoll` + `TryChainRoll`, dan pembatalan timer `RollTimerHandle`. Belum diimplementasikan di Blueprint (masih panduan manual). |
 | 2026-12-12 | Klarifikasi parent class: pakai **`AnimNotify`** (instan), bukan `AnimNotifyState` (berdurasi). Blueprint `AnimNotify` baru tidak punya graph sama sekali; event **`Received Notify`** ditambahkan lewat **My Blueprint → FUNCTIONS → dropdown Override**. |
