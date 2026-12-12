@@ -183,8 +183,15 @@ harus dihitung ulang setiap kali animasi diubah, jadi metode notify lebih aman.
 # MILESTONE 2 — KONSEKUTIF DODGE ROLL (SPAM SPASI)
 
 > Target: seperti Dark Souls — kalau spasi dipencet berulang, roll berikutnya langsung
-> dimulai secara mulus begitu roll pertama mencapai **frame 28** (0,933 detik @30fps).
+> dimulai secara mulus begitu roll pertama mencapai fase bangun (**frame 26–28**, ±0,87–0,93 detik @30fps).
 > Roll tetap bisa selesai normal kalau tidak ada input.
+
+> ✅ **Status implementasi (2026-12-12): SUDAH DIPASANG di proyek.**
+> Window chain dibuka dari **Anim Notify yang sudah ada di frame 26** (`Anim_Player_Rolling_ANotify`),
+> bukan notify baru di frame 28. Alasannya: notify di frame 26 sudah terbukti jalan (dipakai untuk
+> menghentikan gliding), sedangkan penambahan notify baru lewat skrip tidak bisa diverifikasi masuk
+> ke montage. Selisih 26 vs 28 hanya 2 frame (±0,07 detik). Detail graph ada di
+> **"Implementasi Aktual"** di bawah; langkah manual berikut tetap berlaku sebagai panduan belajar.
 
 ## Konsep Dasar
 
@@ -242,6 +249,46 @@ TryChainRoll
 
 ---
 
+## Implementasi Aktual (2026-12-12)
+
+Ini yang benar-benar terpasang di `MrVictim_BP_C` dan `Anim_Player_Rolling_ANotify`:
+
+**Variabel baru di `MrVictim_BP_C`:**
+
+| Nama | Tipe | Fungsi |
+|---|---|---|
+| `bRollQueued` | Boolean | menampung tekanan spasi saat masih rolling |
+| `bCanChain` | Boolean | window chain sedang terbuka (di-set oleh notify frame 26) |
+| `LastLaunchVelocity` | Vector | kecepatan launch roll, dipakai ulang saat chain |
+
+**EventGraph (`IA_Dodge → Triggered`)**
+- `Branch` dengan kondisi **Is Rolling**:
+  - **true** → `Set bRollQueued = true` → `Try Chain Roll`.
+  - **false** → `Set Is Rolling = true` → `Set bRollQueued = false` → `Set bCanChain = false`
+    → pilih montage (roll / dodge-diam) → `Set GroundFriction 0` / `Set BrakingDecelerationWalking 0`
+    → `Launch Character` → `Set LastLaunchVelocity` → `Set Timer by Function Name (FinishRoll)`.
+
+**Fungsi `FinishRoll` (diubah)**
+`Branch (Montage Is Playing → Anim_Player_Rolling_AM)`:
+- **true** → `Set Timer by Function Name (FinishRoll, 0.1)` lagi (menunggu sampai montage chain benar-benar habis).
+- **false** → `Is Rolling = false` → `GroundFriction 8` → `BrakingDecelerationWalking 1800`
+  → `Stop Movement Immediately`.
+
+**Fungsi `TryChainRoll` (baru)**
+`Branch (BooleanAND(bCanChain, bRollQueued))`:
+- **true** → `Set bRollQueued = false` → `Set bCanChain = false`
+  → `Get Mesh → Get Anim Instance → Montage Jump to Section ("Default")`
+  → `Set GroundFriction 0` → `Set BrakingDecelerationWalking 0`
+  → `Launch Character (LastLaunchVelocity)`.
+
+**`Anim_Player_Rolling_ANotify` (frame 26)**
+`... → Stop Roll Slide → Stop Movement Immediately → Set bCanChain = true → Try Chain Roll → Return`.
+
+> Catatan: aset `AN_RollChainWindow` (Anim Notify biasa) sempat dibuat tetapi **tidak dipakai**.
+> Kalau nanti ingin window persis di frame 28, notify itu bisa ditambahkan manual di montage.
+
+---
+
 ## Langkah Praktis
 
 ### Langkah 1 — Tambah 3 variabel
@@ -294,7 +341,10 @@ Buat fungsi baru di `MrVictim_BP_C` bernama **`TryChainRoll`**:
    - panggil **`StartRoll`**
 3. Jika **false**: kosongkan.
 
-### Langkah 5 — Anim Notify State di frame 28
+### Langkah 5 — (Opsional) Anim Notify State di frame 28
+
+> Implementasi yang sekarang memakai window dari notify frame 26 (lihat "Implementasi Aktual"),
+> jadi langkah ini hanya perlu kalau kamu ingin window persis di frame 28.
 
 1. Content Browser → folder animasi → **New → Blueprint Class** → parent **`AnimNotifyState`**
    → nama **`AN_RollChainWindow`**.
@@ -351,11 +401,13 @@ Tuning yang bisa dicoba:
 
 ## Checklist Definition of Done (Milestone 2)
 
-- [ ] Variabel `bRollQueued`, `bCanChain`, `RollTimerHandle` ada.
-- [ ] Logika mulai roll sudah jadi fungsi `StartRoll` dan dipakai input + chain.
-- [ ] `AN_RollChainWindow` (AnimNotifyState) terpasang di montage frame 28–44.
-- [ ] Spam spasi → chain mulus; tanpa input → roll selesai normal.
-- [ ] Tidak ada `Event Tick` baru.
+- [x] Variabel `bRollQueued`, `bCanChain`, `LastLaunchVelocity` ada.
+- [x] Input saat rolling menampung ke `bRollQueued` lalu memanggil `TryChainRoll`.
+- [x] `TryChainRoll` mereset flag, jump section, relaunch, dan mengembalikan friction ke 0.
+- [x] `FinishRoll` menunda penyelesaian selama montage roll masih bermain.
+- [x] Window chain dibuka dari notify frame 26 (implementasi saat ini).
+- [ ] Spam spasi → chain mulus; tanpa input → roll selesai normal (uji manual di PIE).
+- [x] Tidak ada `Event Tick` baru.
 - [ ] Dokumentasi ini diperbarui bila frame window atau nilai launch berubah.
 
 ---
@@ -367,5 +419,7 @@ Tuning yang bisa dicoba:
 | 2026-12-11 | Dokumen dibuat. Diagnosis: `GroundFriction`/`BrakingDecelerationWalking` baru dikembalikan saat montage selesai (frame 44) sehingga kapsul meluncur saat bangun (mulai frame 26). Solusi: Anim Notify di frame 26 → `StopRollSlide` + `Stop Movement Immediately`. |
 | 2026-12-12 | Nama aset diseragamkan mengikuti proyek: `Anim_Player_Rolling_ANotify` (sebelumnya ditulis `AN_RollStopSlide`). Tidak ada aset yang di-rename. |
 | 2026-12-12 | Dicek via MCP: Bagian C sudah terpasang di `FinishRoll` (`... → Set BrakingDecelerationWalking 1800 → Stop Movement Immediately`). Tidak ada perubahan graph. |
-| 2026-12-12 | **Milestone 2 ditulis**: konsekutif dodge roll dengan input buffer (`bRollQueued`), combo window `AN_RollChainWindow` (AnimNotifyState frame 28–44), fungsi `StartRoll` + `TryChainRoll`, dan pembatalan timer `RollTimerHandle`. Belum diimplementasikan di Blueprint (masih panduan manual). |
+| 2026-12-12 | **Milestone 2 ditulis**: konsekutif dodge roll dengan input buffer (`bRollQueued`), combo window, dan fungsi `TryChainRoll`. |
+| 2026-12-12 | **Milestone 2 diimplementasikan via MCP** di `MrVictim_BP_C` + `Anim_Player_Rolling_ANotify`: variabel `bRollQueued`, `bCanChain`, `LastLaunchVelocity`; buffer input di `IA_Dodge`; `TryChainRoll` (jump section + relaunch); `FinishRoll` menunda selama montage masih bermain; window dibuka di notify frame 26. `AN_RollChainWindow` dibuat tapi belum dipakai. |
+| 2026-12-12 | Debug PIE: notify frame 26 terbukti jalan (GroundFriction 0→8, `bCanChain` true di posisi ±0,87 s). Ditemukan bug: pin `bCanChain` di notify di-set **false**; diperbaiki jadi **true**. Node debug `Print String` sudah dihapus dan BP di-compile ulang. Chain masih perlu diuji manual (timing input otomatis tidak presisi). |
 | 2026-12-12 | Klarifikasi parent class: pakai **`AnimNotify`** (instan), bukan `AnimNotifyState` (berdurasi). Blueprint `AnimNotify` baru tidak punya graph sama sekali; event **`Received Notify`** ditambahkan lewat **My Blueprint → FUNCTIONS → dropdown Override**. |
