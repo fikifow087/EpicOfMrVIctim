@@ -1264,3 +1264,79 @@ daripada puluhan state transition.
 2. `BPAC_Health` + `BPI_Damageable`.
 3. Event Dispatcher `OnStaminaChanged` / `OnHealthChanged` ke UI (tanpa polling).
 4. `DA_PlayerStats` untuk HP, stamina cost, dan kecepatan (keluar dari hardcode).
+
+---
+
+# Sprint PlayRate Blend Space (2026-12-12)
+
+## Konsep Dasar
+
+PlayRate blend space = pengali kecepatan pemutaran animasi locomotion di dalam
+`Locomotion_BP_A_BS`. Saat **full sprint** (Space ditahan) animasi diputar lebih cepat
+(**1.2**) supaya kaki tidak "skate" di kecepatan 700. Saat sprint biasa / berjalan / diam
+dipakai **1.0**. Kedua angka disimpan sebagai variabel supaya mudah di-tuning.
+
+## Nilai yang Mudah Diatur
+
+Semua di `MrVictim_BP_C` → **My Blueprint → Variables** (kategori `Locomotion`):
+
+| Variabel | Default | Fungsi |
+|---|---|---|
+| `LocomotionPlayRate_Normal` | **1.0** | PlayRate untuk sprint biasa / walk / idle |
+| `LocomotionPlayRate_FullSprint` | **1.2** | PlayRate saat Space ditahan (full sprint) |
+| `LocomotionPlayRate` | 1.0 | Nilai aktif yang dibaca AnimBP (jangan diubah manual) |
+
+Mau animasi full sprint lebih cepat? Cukup ubah default `LocomotionPlayRate_FullSprint`
+(mis. 1.3). Mau sprint biasa juga lebih cepat? Ubah `LocomotionPlayRate_Normal`.
+
+## Alur Logika
+
+```
+IA_Sprint Triggered -> Branch -> MaxWalkSpeed 700 -> IsSprinting=true
+                                -> LocomotionPlayRate = LocomotionPlayRate_FullSprint
+IA_Sprint Completed -> MaxWalkSpeed 450 -> IsSprinting=false
+                                -> LocomotionPlayRate = LocomotionPlayRate_Normal
+
+Locomotion_BP_A (EventGraph, BlueprintUpdateAnimation)
+   Cast MrVictim_BP_C -> Set PlayRate = LocomotionPlayRate
+
+Locomotion_BP_A (AnimGraph)
+   BlendSpacePlayer.PlayRate  <- Get PlayRate
+```
+
+## Langkah Praktis
+
+1. Buka `MrVictim_BP_C` → tambahkan 3 variabel float di atas.
+2. Di `IA_Sprint` **Triggered** (setelah `MaxWalkSpeed 700` + `Set IsSprinting true`),
+   tambahkan `Set LocomotionPlayRate` dengan nilai dari `Get LocomotionPlayRate_FullSprint`.
+3. Di `IA_Sprint` **Completed** (setelah `MaxWalkSpeed 450` + `Set IsSprinting false`),
+   tambahkan `Set LocomotionPlayRate` dengan nilai dari `Get LocomotionPlayRate_Normal`.
+4. Buka `Locomotion_BP_A` → tambah variabel float `PlayRate` (default 1.0).
+5. Di **EventGraph**, sisipkan `Set PlayRate` di rantai setelah cast, dengan nilai
+   `Get LocomotionPlayRate` dari hasil cast.
+6. Di **AnimGraph**, klik node blend space → **Details → Show Pin for Properties →
+   centang `PlayRate`** → sambungkan `Get PlayRate` ke pin `PlayRate`.
+
+## Catatan Performa Low-Spec
+
+- Tidak ada Tick baru: nilai diubah hanya saat event input Sprint berubah (press/release).
+- AnimBP membaca satu float dari cast yang memang sudah ada tiap update.
+- Tidak ada property binding, tidak ada material baru.
+
+## Troubleshooting
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Animasi tidak berubah cepat saat sprint | Pin `PlayRate` BS belum diaktifkan / belum tersambung | Details node BS → centang `PlayRate`, sambungkan `Get PlayRate` |
+| PlayRate menjadi 0 (animasi beku) | Default variabel `PlayRate`/`LocomotionPlayRate` = 0 | Set default 1.0 di ketiga variabel |
+| Idle ikut cepat saat menahan Space | Kondisi hanya `IsSprinting` | Tambahkan syarat kecepatan > ambang sebelum set 1.2 |
+| Walk sambil menahan Space jadi cepat | `IsSprinting` tetap true saat walk | Matikan `IsSprinting` saat `IA_Walk` Started, atau gate dengan `IsWalking` |
+| Compile error "Target must have a connection" | Getter `LocomotionPlayRate` tidak disambung ke output cast | Sambungkan `As Mr Victim BP C` → `self` getter |
+
+## Checklist Definition of Done
+
+- [x] 3 variabel playrate di `MrVictim_BP_C` dengan nama jelas.
+- [x] `IA_Sprint` Triggered/Completed mengubah `LocomotionPlayRate`.
+- [x] Pin `PlayRate` blend space tersambung ke `Get PlayRate` AnimBP.
+- [x] PIE terverifikasi: sprint = 1.2 (char & anim), lepas = 1.0.
+- [x] Compile bersih untuk `MrVictim_BP_C` dan `Locomotion_BP_A`.
