@@ -206,6 +206,7 @@ Aturan: **jangan melompati milestone**. Setiap milestone selesai → dokumentasi
 - [ ] Sudah diuji di **PIE dengan resolusi 1280×720** dan terasa ≥30 FPS.
 - [ ] File `Dokumentasi/Pembelajaran Sistem <Nama>.md` dibuat/diperbarui lengkap 7 bagian.
 - [ ] Perubahan dicatat di bagian "Catatan Perubahan" pada dokumen pembelajaran terkait.
+- [ ] Judul & deskripsi commit disiapkan (Bagian 10).
 
 ---
 
@@ -217,3 +218,51 @@ Aturan: **jangan melompati milestone**. Setiap milestone selesai → dokumentasi
 - ❌ Hardcode angka balancing di graph (pakai Data Table/Data Asset).
 - ❌ Menghapus/menimpa aset tanpa konfirmasi.
 - ❌ Mengklaim sesuatu "sudah berjalan" tanpa bukti PIE/log.
+
+---
+
+## 10. Format Commit (WAJIB setiap perubahan)
+
+Setiap kali ada permintaan untuk **mengubah, memperbaiki, atau menambahkan** sesuatu, akhiri jawaban dengan **judul commit** dan **deskripsi commit** siap copy-paste (dalam code block), karena commit dilakukan manual oleh pemilik proyek.
+
+**Judul commit** (satu baris, maks ±72 karakter):
+
+```
+<tipe>: <ringkasan singkat>
+```
+
+| Tipe | Dipakai untuk |
+|---|---|
+| `feat` | fitur/sistem baru |
+| `fix` | perbaikan bug |
+| `docs` | dokumentasi saja |
+| `refactor` | ubah struktur tanpa ubah perilaku |
+| `perf` | optimasi performa |
+| `test` | uji coba |
+| `chore` | config, aset, pembersihan |
+
+**Deskripsi commit** wajib memuat:
+
+- ringkasan apa yang diubah (bullet),
+- aset/file yang tersentuh (path persis),
+- status uji: `compile bersih`, `PIE 2 pemain`, atau `belum diuji`.
+
+Contoh:
+
+```
+feat: jadikan dodge roll server-authoritative
+
+- Pindahkan start/chain/timer roll ke SRV_RequestRoll di server
+- Putar montage roll dan chain lewat event Multicast
+- Batasi anim notify roll dan FinishRoll dengan Has Authority
+
+Aset: MrVictim_BP_C, Anim_Player_Rolling_ANotify
+Uji: compile bersih, PIE 2 pemain (host + client)
+```
+
+Aturan:
+
+- Tulis judul dan deskripsi dalam **bahasa Indonesia**. Istilah teknis (nama node, class, dan nama aset) tetap apa adanya.
+- Jangan menulis "sudah diuji" jika belum benar-benar diuji.
+- Sebut nama aset persis seperti di Content Browser.
+- Satu commit = satu perubahan logis; kalau pekerjaan besar, pecah jadi beberapa commit.

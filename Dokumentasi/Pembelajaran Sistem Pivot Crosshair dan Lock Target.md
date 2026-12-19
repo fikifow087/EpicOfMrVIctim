@@ -1,0 +1,571 @@
+# Pembelajaran Sistem Pivot Crosshair & Lock Target SoulsLike
+
+> **Milestone 1 — Pivot Crosshair + Lock Target (simulasi tanpa musuh)**
+> Proyek: *EpicOfMrVictim* · UE 5.9 · 100% Blueprint · Target 30 FPS (GT 640 / i5-3470)
+> Folder sistem (rencana): `/Game/Systems/FIKIFOW_LockOn/`
+> Status: **DOKUMEN PANDUAN** — Milestone 1 belum dibuat di editor.
+> **Milestone 2 BELUM dikerjakan** dan sengaja ditunda (lihat bagian terakhir).
+
+---
+
+## 0. Ringkasan
+
+Di game Souls-like, crosshair dan lock-on bekerja berdua:
+
+- **Crosshair** = "tukang seleksi". Ia melihat ke arah kamera dan memilih actor yang sedang ditunjuk.
+- **Lock-on** = "tukang kunci kamera". Begitu target dipilih, kamera berhenti bebas dan terus menghadap target.
+
+```
+pemain mengarahkan kamera
+        │
+        ▼
+crosshair (titik tengah layar)
+        │ line trace
+        ▼
+actor terkena? ── tidak ──► tidak ada kandidat
+        │ ya
+        ▼
+kandidat terkunci (highlight)
+        │ tekan tombol lock
+        ▼
+kamera mengikuti target sampai dilepas / target hilang
+```
+
+Karena game belum punya sistem musuh dan spawn, **Milestone 1 memakai target simulasi**: actor kotak sederhana yang mengimplementasikan interface yang sama dengan musuh nanti. Saat sistem musuh dibuat, musuh tinggal implement interface itu dan lock-on langsung berfungsi tanpa mengubah komponen lock-on.
+
+---
+
+## CARA MEMBACA DOKUMEN INI
+
+| Label | Artinya |
+|---|---|
+| ✅ **KERJAKAN** | Langkah tutorial, kerjakan berurutan |
+| 🔍 **CEK** | Verifikasi sebelum lanjut |
+| ℹ️ **INFO** | Penjelasan saja |
+| 🧩 **OPSIONAL** | Boleh dilewati |
+| ⛔ **MILESTONE 2** | Belum boleh dikerjakan sekarang |
+
+---
+
+## 1. Konsep Dasar
+
+### 1.1 Tiga konsep utama
+
+| Konsep | Arti sederhana | Di sistem kita |
+|---|---|---|
+| **Pivot** | Titik pusat kamera | Kamera SpringArm milik `MrVictim_BP_C` |
+| **Crosshair** | Penunjuk di tengah layar | `WBP_Crosshair` |
+| **Lock target** | Target yang "dikunci" kamera | Variabel `LockedTarget` di `BPAC_LockOn` |
+
+### 1.2 Kenapa crosshair memilih, bukan lock-on memilih sendiri?
+
+Ada dua cara memilih target:
+
+1. **Otomatis** (target terdekat / paling di depan) → mudah, tapi pemain tidak bisa memilih.
+2. **Crosshair** (apa yang ditunjuk pemain) → pemain menentukan sendiri, sama seperti Elden Ring saat mengarahkan kamera lalu menekan lock.
+
+Milestone 1 memakai cara kedua: **crosshair dulu, baru lock**. Kalau saat menekan lock tidak ada kandidat di crosshair, tidak terjadi apa-apa (bisa ditambah fallback terdekat di Milestone 2).
+
+### 1.3 Bagaimana target dipilih? (line trace)
+
+```
+Posisi kamera ──────────────► arah kamera ──────────────► 1500 cm
+        │
+        └─ Line Trace By Channel (Visibility)
+              └─ kena actor apa?
+                   ├─ actor implements BPI_LockOnTarget? → kandidat
+                   └─ bukan target / kena dinding       → tidak ada kandidat
+```
+
+Yang penting: trace dimulai dari **kamera**, bukan dari badan karakter. Crosshair ada di tengah layar, jadi arahnya = arah kamera.
+
+### 1.4 Kenapa ada interface?
+
+Kalau lock-on mencari target dengan `Cast To Enemy_BP`, nanti setiap jenis musuh harus ditambah cast. Dengan interface:
+
+```
+BPI_LockOnTarget
+  ├─ CanBeLockedOn() → Boolean
+  ├─ GetLockOnLocation() → Vector
+  └─ SetFocused(Boolean)
+```
+
+Semua actor (musuh, boss, NPC, target simulasi) cukup implement interface itu. Lock-on tidak peduli actor-nya apa.
+
+### 1.5 Target simulasi (karena belum ada musuh)
+
+`BP_TestTarget` adalah Actor sederhana:
+
+- Mesh kotak/silinder sebagai badan.
+- Implement `BPI_LockOnTarget`.
+- Bisa di-highlight saat crosshair mengarah ke dia.
+
+Nanti saat musuh asli dibuat, musuh mengimplement interface yang sama. **Tidak ada perubahan di lock-on.**
+
+### 1.6 Apa yang otomatis vs yang dibuat
+
+| Kebutuhan | Otomatis? | Catatan |
+|---|---|---|
+| Kamera third person | ✅ | SpringArm + Camera sudah ada |
+| Rotasi kamera dari mouse | ✅ | `IA_Look` |
+| Gerak karakter | ✅ | `CharacterMovement` |
+| Deteksi crosshair | ❌ | line trace buatan kita |
+| Kunci kamera ke target | ❌ | timer + RInterp |
+| Putus lock saat target hilang | ❌ | validasi tiap scan |
+| Highlight target | ❌ | interface `SetFocused` |
+| Target simulasi | ❌ | `BP_TestTarget` |
+
+### 1.7 Hasil akhir Milestone 1
+
+- Crosshair kecil di tengah layar.
+- Saat crosshair mengenai target, crosshair berubah warna (mis. putih → kuning).
+- Tekan tombol lock → kamera berputar halus menghadap target.
+- Tekan lagi → lepas.
+- Target terlalu jauh, hilang LOS (tertutup dinding), atau hancur → lock otomatis lepas.
+- Bisa diuji tanpa musuh, cukup dengan 3–5 `BP_TestTarget` di level.
+
+---
+
+## 2. Alasan Pemilihan Node ("The Why")
+
+| Keputusan | Kenapa dipilih | Kalau pakai alternatif |
+|---|---|---|
+| **Line Trace By Channel (Visibility)** | Murah, tepat, hanya 1 garis per scan | Sphere trace lebih mahal dan kurang presisi untuk crosshair |
+| **Trace dari kamera** | Crosshair ada di tengah layar → pusatnya kamera | Trace dari badan karakter sering meleset saat kamera menengok |
+| **Interface `BPI_LockOnTarget`** | Lock-on tidak bergantung pada class musuh | Cast ke tiap class musuh → harus diubah setiap ada musuh baru |
+| **Timer scan 0,1 detik** | Project melarang `Event Tick`; 10×/detik cukup untuk crosshair | Tick: kerja tiap frame di tiap pawn (boros di i5-3470) |
+| **Timer kamera 0,05 detik + RInterp To** | Mengikuti aturan tanpa Tick; interpolasi membuat halus | Set rotasi langsung: kamera "patah-patah" |
+| **RInterp To (Rotator)** | Interpolasi rotasi yang benar (menangani sudut), bukan Lerp biasa | Lerp pada Euler bisa berputar aneh saat melewati 180° |
+| **Find Look at Rotation** | Menghitung rotasi dari kamera ke target dengan satu node | Menghitung pitch/yaw sendiri pakai atan → rumit & mudah salah |
+| **Scan terus-menerus, lock hanya saat tombol** | Crosshair butuh feedback tiap saat; lock hanya saat diminta | Scan hanya saat tombol: highlight crosshair tertinggal |
+| **Simpan `LockedTarget` sebagai aktor** | Bisa dicek `Is Valid`, jarak, dan LOS tiap update | Menyimpan lokasi saja: target bergerak tidak terikuti |
+| **Tombol lock dicabang `Is Locked`** | Satu tombol: tekan = lock, tekan lagi = lepas | Dua tombol terpisah: tidak seperti Souls |
+| **Look input diabaikan saat locked** | Mencegah mouse "berkelahi" dengan kamera lock | Mouse tetap aktif: kamera goyang saat lock |
+| **Target simulasi pakai interface yang sama** | Saat musuh asli ada, tidak perlu ubah lock-on | Sistem lock-on harus ditulis ulang saat musuh masuk |
+
+---
+
+## 3. Alur Logika (Flow)
+
+### 3.1 Scan crosshair (timer 0,1 s)
+
+```
+ScanCrosshair
+  → Get Player Camera Manager
+  → Start = Get Camera Location
+  → End   = Start + (Get Camera Rotation → Get Forward Vector) × TraceDistance (1500)
+  → Line Trace By Channel
+        TraceChannel = Visibility
+        ActorsToIgnore = [self pawn]
+  → Branch (ReturnValue / bHit)
+      True:
+        → Break Hit Result → Hit Actor
+        → Branch (Hit Actor implements BPI_LockOnTarget?)
+            True:
+              → Call CanBeLockedOn → Branch
+                  True  → Set CandidateActor = Hit Actor
+                        → WBP_Crosshair → SetColor(kuning)
+                  False → ClearCandidate
+            False → ClearCandidate
+      False → ClearCandidate
+
+ClearCandidate
+  → Branch (CandidateActor != LockedTarget)
+      True → Set CandidateActor = None
+           → WBP_Crosshair → SetColor(putih)
+```
+
+### 3.2 Tombol lock (input)
+
+```
+IA_LockOn (Triggered)
+  → Branch (Is Valid LockedTarget)
+      True  → BreakLock
+      False → Branch (Is Valid CandidateActor)
+                True  → Set LockedTarget = CandidateActor
+                      → Set Timer (UpdateLockCamera, 0.05, looping)
+                False → (tidak terjadi apa-apa)
+```
+
+### 3.3 Update kamera saat lock (timer 0,05)
+
+```
+UpdateLockCamera
+  → Branch (Is Valid LockedTarget)
+      False → BreakLock
+      True:
+        → TargetLoc = LockedTarget → GetLockOnLocation
+        → CamLoc    = Player Camera Manager → Get Camera Location
+        → DesiredRot = Find Look at Rotation (CamLoc, TargetLoc)
+        → CurrentRot = Player Controller → Get Control Rotation
+        → NewRot = RInterp To (CurrentRot, DesiredRot, 0.05, LockInterpSpeed)
+        → Player Controller → Set Control Rotation (NewRot)
+
+        → Jarak = Distance (CamLoc, TargetLoc)
+        → Branch (Jarak > MaxLockDistance e.g. 1800)
+            True → BreakLock
+            False → (Line of sight check opsional)
+```
+
+### 3.4 Break lock
+
+```
+BreakLock
+  → Clear and Invalidate Timer (CameraTimer)
+  → LockedTarget → SetFocused(false)
+  → Set LockedTarget = None
+  → WBP_Crosshair → SetColor(putih)
+```
+
+### 3.5 Urutan kenapa harus begitu
+
+- Scan **sebelum** lock: kandidat harus ada sebelum tombol berguna.
+- Timer kamera dinyalakan **setelah** target valid, dimatikan saat lepas: tidak ada biaya saat tidak lock.
+- Validasi **setiap** update kamera: target bisa keluar jangkauan atau hancur.
+- Crosshair di-update hanya saat kandidat berubah (bukan tiap scan) supaya widget tidak kerja berulang.
+
+---
+
+## 4. Catatan Performa Low-Spec
+
+| Keputusan | Mengapa aman untuk GT 640 / i5-3470 |
+|---|---|
+| Scan timer 0,1 s | 10 line trace/detik, sangat ringan |
+| Kamera timer 0,05 s | 20 update rotasi/detik, jauh lebih murah dari Tick tiap frame |
+| Hanya 1 line trace per scan | Tidak ada sphere/multi trace |
+| Timer kamera mati saat unlock | Nol biaya saat tidak lock |
+| Widget di-update saat berubah | Tidak ada polling UI |
+| Tanpa `Event Tick` | Sesuai aturan proyek |
+| Interface, bukan cast berat | Tidak ada cast berulang tiap scan |
+| Target simulasi mesh sederhana | Tidak menambah draw call berat |
+
+Di co-op 7 pemain: tiap pemain melakukan scan-nya sendiri di mesinnya (input & kamera lokal), jadi beban jaringan tidak bertambah.
+
+---
+
+## 5. Langkah Praktis
+
+### Fase A — Struktur aset
+
+```
+Content/Systems/FIKIFOW_LockOn/
+├── Interfaces/
+│   └── BPI_LockOnTarget
+├── Components/
+│   └── BPAC_LockOn
+├── UI/
+│   └── WBP_Crosshair
+├── Test/
+│   └── BP_TestTarget
+└── InputActions/
+    └── IA_LockOn
+```
+
+Nama mengikuti AGENTS.md: `BPI_` interface, `BPAC_` komponen, `WBP_` widget, `IA_` input action.
+
+### Fase B — Interface `BPI_LockOnTarget`
+
+✅ **KERJAKAN:**
+
+1. Content Browser → `Interfaces` → klik kanan → **Blueprint → Blueprint Interface** → nama `BPI_LockOnTarget`.
+2. **Functions → +** tiga kali:
+
+| Function | Input | Output |
+|---|---|---|
+| `CanBeLockedOn` | — | `CanLock` (Boolean) |
+| `GetLockOnLocation` | — | `Location` (Vector) |
+| `SetFocused` | `bFocused` (Boolean) | — |
+
+3. Compile & Save.
+
+🔍 **CEK:** Interface punya tiga function dengan pin sesuai tabel.
+
+---
+
+### Fase C — Target simulasi `BP_TestTarget`
+
+✅ **KERJAKAN:**
+
+1. Content Browser → `Test` → klik kanan → **Blueprint Class** → **COMMON → Actor** → nama `BP_TestTarget`.
+2. **Components → + Add → Static Mesh** → pilih `Cube` (engine content) → scale (0.6, 0.6, 1.4).
+3. **My Blueprint → Interfaces → Add** → pilih `BPI_LockOnTarget`.
+4. Di My Blueprint muncul function interface. Buka `CanBeLockedOn`:
+
+```
+CanBeLockedOn
+  → Set CanLock = true
+```
+
+5. Buka `GetLockOnLocation`:
+
+```
+GetLockOnLocation
+  → Location = (Get Actor Location + (0, 0, 100))
+```
+
+6. Buka `SetFocused` (opsional highlight):
+
+```
+SetFocused (bFocused)
+  → Static Mesh → Create Dynamic Material Instance (material contoh)
+  → Set Vector Parameter Value ("Color", bFocused ? kuning : abu-abu)
+```
+
+   Kalau material belum punya parameter, cukup lewati langkah ini; crosshair sudah memberi feedback.
+
+7. Compile & Save.
+8. Taruh **3–5 instance** `BP_TestTarget` di `Levels/Basic` pada jarak berbeda.
+
+🔍 **CEK:** Bisa menaruh beberapa target dan melihatnya di level.
+
+---
+
+### Fase D — Crosshair `WBP_Crosshair`
+
+✅ **KERJAKAN:**
+
+1. Klik kanan → **User Interface → Widget Blueprint** → dialog parent class → pilih **User Widget** → nama `WBP_Crosshair`.
+2. Designer:
+   - Canvas Panel → **Image** kecil di tengah (anchor center, size ±8×8).
+   - Rename `Image_Dot`.
+   - **Is Variable** ✅.
+3. Graph → fungsi baru `SetCrosshairColor` dengan parameter `Color` (Linear Color):
+
+```
+SetCrosshairColor (Color)
+  → Set Image_Dot.ColorAndOpacity (Color)
+```
+
+4. Compile & Save.
+
+ℹ️ Warna default putih; kandidat kuning.
+
+---
+
+### Fase E — Komponen `BPAC_LockOn`
+
+✅ **KERJAKAN:**
+
+1. Klik kanan → **Blueprint Class** → **COMMON → Actor Component** → nama `BPAC_LockOn`.
+2. **Variables → +**:
+
+| Nama | Tipe | Default |
+|---|---|---|
+| `CandidateActor` | Actor (Object Reference) | — |
+| `LockedTarget` | Actor (Object Reference) | — |
+| `TraceDistance` | Float | 1500 |
+| `MaxLockDistance` | Float | 1800 |
+| `LockInterpSpeed` | Float | 8 |
+| `ScanTimer` | Timer Handle | — |
+| `CameraTimer` | Timer Handle | — |
+| `CrosshairRef` | WBP_Crosshair (Object Reference) | — |
+
+3. **Event BeginPlay**:
+
+```
+BeginPlay
+  → Set Timer by Event (ScanCrosshair, 0.1, looping = true)
+  → Set ScanTimer = Return Value
+```
+
+4. Fungsi `ScanCrosshair`:
+
+```
+ScanCrosshair
+  → Get Player Camera Manager (Get Owning Player Pawn → Get Controller)
+  → Start = Get Camera Location
+  → Dir   = Get Camera Rotation → Get Forward Vector
+  → End   = Start + Dir × TraceDistance
+  → Line Trace By Channel
+        Start, End, TraceChannel = Visibility
+        ActorsToIgnore = [Get Owner]
+  → Branch (ReturnValue)
+      True  → Break Hit Result → HitActor
+              → Branch (Does Implement Interface (HitActor, BPI_LockOnTarget))
+                  True:
+                    → HitActor → CanBeLockedOn (message) → Branch
+                        True  → Set CandidateActor = HitActor
+                              → CrosshairRef → Set Crosshair Color (kuning)
+                        False → ClearCandidate
+                  False → ClearCandidate
+      False → ClearCandidate
+```
+
+5. Fungsi `ClearCandidate`:
+
+```
+ClearCandidate
+  → Branch (CandidateActor != LockedTarget)
+      True → Set CandidateActor = None
+           → CrosshairRef → Set Crosshair Color (putih)
+```
+
+6. Fungsi `ToggleLock`:
+
+```
+ToggleLock
+  → Branch (Is Valid LockedTarget)
+      True  → BreakLock
+      False → Branch (Is Valid CandidateActor)
+                True  → Set LockedTarget = CandidateActor
+                      → Set Timer by Event (UpdateLockCamera, 0.05, looping = true)
+                      → Set CameraTimer = Return Value
+                False → (kosong)
+```
+
+7. Fungsi `UpdateLockCamera`:
+
+```
+UpdateLockCamera
+  → Branch (Is Valid LockedTarget)
+      False → BreakLock
+      True:
+        → TargetLoc = LockedTarget → Get Lock On Location (message)
+        → CamLoc    = Get Player Camera Manager → Get Camera Location
+        → Desired   = Find Look at Rotation (CamLoc, TargetLoc)
+        → Current   = Get Player Controller → Get Control Rotation
+        → NewRot    = RInterp To (Current, Desired, 0.05, LockInterpSpeed)
+        → Get Player Controller → Set Control Rotation (NewRot)
+        → Dist      = Vector Distance (CamLoc, TargetLoc)
+        → Branch (Dist > MaxLockDistance)
+            True → BreakLock
+            False → (kosong)
+```
+
+8. Fungsi `BreakLock`:
+
+```
+BreakLock
+  → Clear and Invalidate Timer by Handle (CameraTimer)
+  → LockedTarget → Set Focused (false)
+  → Set LockedTarget = None
+  → CrosshairRef → Set Crosshair Color (putih)
+```
+
+9. Compile & Save.
+
+ℹ️ `Does Implement Interface` dan pemanggilan interface bisa dicari dengan mengetik nama interface/fungsi di menu node.
+
+🔍 **CEK:** Compile bersih, tidak ada pin kosong yang wajib tersambung.
+
+---
+
+### Fase F — Input lock
+
+✅ **KERJAKAN:**
+
+1. Di folder `InputActions`: klik kanan → **Input → Input Action** → nama `IA_LockOn` → Value Type `Digital (bool)`.
+2. Buka `IMC_Default` → **Mappings → +** → `IA_LockOn` → tambahkan tombol **Middle Mouse Button** (dan/atau `Q`).
+3. Buka `MrVictim_BP_C` → **Components → + Add → BPAC_LockOn**.
+4. Di `EventGraph`, tambahkan event `IA_LockOn` → pin **Triggered** → `Get Component by Class (BPAC_LockOn)` → `Toggle Lock`.
+
+🔍 **CEK:** Menekan tombol lock memanggil fungsi (bisa dicek dengan `Print String` sementara).
+
+---
+
+### Fase G — HUD crosshair
+
+✅ **KERJAKAN:**
+
+1. Di `MrVictim_BP_C → BeginPlay` (atau PlayerController):
+   ```
+   Create Widget (Class = WBP_Crosshair, Owning Player = Get Player Controller (0))
+     → Add to Viewport
+     → Set CrosshairRef di BPAC_LockOn
+   ```
+2. Alternatif: taruh `WBP_Crosshair` di dalam `WBP_PlayerHUD` co-op-mu nanti.
+
+🔍 **CEK:** Crosshair tampil di tengah layar.
+
+---
+
+### Fase H — Uji simulasi (tanpa musuh)
+
+✅ **KERJAKAN:**
+
+1. Play (1 pemain dulu), 1280×720.
+2. Arahkan kamera ke salah satu `BP_TestTarget`.
+3. Tekan tombol lock.
+4. Jauhkan kamera / jalan menjauh dari target.
+5. Sembunyikan target di balik dinding (LOS).
+
+🔍 **CEK:**
+
+| Uji | Hasil yang diharapkan |
+|---|---|
+| Crosshair mengenai target | Crosshair berubah kuning |
+| Crosshair ke dinding/kosong | Crosshair putih |
+| Tekan lock saat ada kandidat | Kamera menoleh halus ke target |
+| Tekan lock lagi | Kamera lepas, bebas lagi |
+| Tekan lock tanpa kandidat | Tidak terjadi apa-apa |
+| Target jauh > MaxLockDistance | Lock lepas otomatis |
+| Target di balik dinding | Lock lepas (jika cek LOS dipasang) |
+| Target dihapus saat lock | Lock lepas, tidak error |
+
+---
+
+## 6. Troubleshooting
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Crosshair tidak muncul | Widget tidak `Add to Viewport` | Cek BeginPlay karakter |
+| Trace tidak mengenai target | Target tidak memblok `Visibility` | Collision target: Visibility = Block |
+| Trace mengenai diri sendiri | Tidak memakai `ActorsToIgnore` | Isi dengan pawn pemain |
+| Crosshair selalu putih | `SetCrosshairColor` tidak dipanggil / `CrosshairRef` kosong | Set referensi saat membuat widget |
+| Lock tidak bereaksi | `IA_LockOn` tidak termapping / event tidak tersambung | Cek `IMC_Default` dan pin `Triggered` |
+| Kamera tidak menoleh | `UpdateLockCamera` tidak jalan | Pastikan timer 0,05 dipasang saat lock |
+| Kamera menoleh lalu balik | Mouse Look masih aktif saat lock | Abaikan `IA_Look` saat `Is Valid LockedTarget` |
+| Kamera berputar aneh 180° | Memakai Lerp pada Euler | Pakai **RInterp To** |
+| Lock tidak lepas saat jauh | Tidak ada cek jarak | Tambah `Distance > MaxLockDistance → BreakLock` |
+| Lock tetap menempel meski target dihapus | Tidak cek `Is Valid` | Branch `Is Valid LockedTarget` tiap update |
+| `Accessed None` di target | Interface dipanggil ke actor yang tidak mengimplement | Cek `Does Implement Interface` dulu |
+| Target tidak fokus/highlight | `SetFocused` tidak memakai material parameter | Bisa dilewati; crosshair sudah cukup |
+| FPS turun | Timer terlalu cepat / trace berlebihan | 0,1 s scan, 0,05 s kamera |
+
+---
+
+## 7. Checklist Definition of Done (Milestone 1)
+
+- [ ] `BPI_LockOnTarget` punya `CanBeLockedOn`, `GetLockOnLocation`, `SetFocused`.
+- [ ] `BP_TestTarget` mengimplement interface dan bisa ditaruh di level.
+- [ ] `WBP_Crosshair` tampil dan bisa berubah warna.
+- [ ] `BPAC_LockOn` melakukan scan dengan line trace dari kamera.
+- [ ] Kandidat dipilih hanya jika actor mengimplement interface.
+- [ ] Tombol `IA_LockOn` mengunci dan melepas.
+- [ ] Kamera mengikuti target dengan `RInterp To`.
+- [ ] Lock lepas saat target tidak valid / terlalu jauh.
+- [ ] Tidak ada `Event Tick` baru.
+- [ ] Diuji di PIE 1280×720 tanpa error di Output Log.
+- [ ] Dokumentasi diperbarui jika nilai/aset berubah.
+
+---
+
+## 8. Catatan Perubahan
+
+| Tanggal | Perubahan |
+|---|---|
+| 2026-12-19 | Dokumen dibuat: Milestone 1 (pivot crosshair + lock target dengan target simulasi), Milestone 2 ditandai belum dikerjakan. |
+
+---
+
+## ⛔ MILESTONE 2 — BELUM DIBUAT (PENGINGAT)
+
+> **JANGAN dikerjakan dulu.**
+>
+> Milestone 2 baru dibuat **setelah**:
+> 1. Milestone 1 selesai dan diuji (checklist bagian 7), **dan**
+> 2. Kamu punya sistem lock target sendiri (bukan target simulasi).
+>
+> Saat itu tiba, kembalilah ke dokumen ini dan buat bagian Milestone 2.
+
+Rencana kasar isi Milestone 2 (belum dikerjakan):
+
+- Ganti target simulasi dengan musuh asli yang mengimplement `BPI_LockOnTarget`.
+- Target switching (mouse kanan/kiri atau scroll) antar musuh.
+- Fallback target terdekat jika crosshair tidak mengenai apa pun.
+- Indikator lock-on di layar (titik/ring di atas target).
+- Strafing / gerak mengelilingi target ala Souls.
+- Integrasi dengan sistem combat, HP musuh, dan co-op (target per pemain).
+- Tuning jarak, kecepatan interpolasi, dan pembatalan lock saat serangan tertentu.
+
+**Ingat:** kerjakan Milestone 1 dulu sampai tuntas. Jangan lompat ke Milestone 2 sebelum sistem lock target sendiri ada.
