@@ -288,7 +288,10 @@ Nama mengikuti AGENTS.md: `BPI_` interface, `BPAC_` komponen, `WBP_` widget, `IA
 
 1. Content Browser → `Test` → klik kanan → **Blueprint Class** → **COMMON → Actor** → nama `BP_TestTarget`.
 2. **Components → + Add → Static Mesh** → pilih `Cube` (engine content) → scale (0.6, 0.6, 1.4).
-3. **My Blueprint → Interfaces → Add** → pilih `BPI_LockOnTarget`.
+3. Tambahkan interface lewat **Class Settings** (tombol di toolbar atas) → panel **Details** →
+   cari **Interfaces** → bagian **Implemented Interfaces** → **Add** → pilih `BPI_LockOnTarget`.
+   ℹ️ Di UE 5.9 panel My Blueprint tidak selalu menampilkan baris **Interfaces**; jalur Class Settings
+   selalu ada. Setelah ditambahkan, function interface muncul di daftar Functions/Interfaces.
 4. Di My Blueprint muncul function interface. Buka `CanBeLockedOn`:
 
 ```
