@@ -325,6 +325,11 @@ SetFocused (bFocused)
 
 ### Fase D — Crosshair `WBP_Crosshair`
 
+> ✅ **Status implementasi (2026-12-19): sudah via MCP** di aset aktual **`Crosshair_UI_WB`**
+> (`FIKIFOW_Crosshair_and_LockOn`). Image bernama `CrosshairDot_IMG` diberi brush
+> `WhiteSquareTexture` (8×8, FullColor, center anchor), dan fungsi
+> **`SetCrosshairColor(Color)`** mengisi `Image.ColorAndOpacity`. Event Tick placeholder dihapus.
+
 ✅ **KERJAKAN:**
 
 1. Klik kanan → **User Interface → Widget Blueprint** → dialog parent class → pilih **User Widget** → nama `WBP_Crosshair`.
@@ -346,6 +351,15 @@ SetCrosshairColor (Color)
 ---
 
 ### Fase E — Komponen `BPAC_LockOn`
+
+> ✅ **Status implementasi (2026-12-19): sudah via MCP** di aset aktual **`LockOn_B_AC`**
+> (Actor Component) di `FIKIFOW_Crosshair_and_LockOn`. Isi: variabel
+> `TraceDistance`, `MaxLockDistance`, `LockInterpSpeed`, `CandidateActor`, `LockedTarget`,
+> `ScanTimer`, `CameraTimer`, `CrosshairRef`; `BeginPlay` memasang scan timer 0,1 s; fungsi
+> `ScanCrosshair`, `ClearCandidate`, `ToggleLock`, `UpdateLockCamera`, `BreakLock`, dan
+> `SetCrosshairColorIfValid`. Interface dipanggil lewat `Cast To LockOnTarget_B_I` + message.
+> Compile bersih dan aset disimpan.
+> ℹ️ `LockOn_B_A` (Actor kosong) masih ada dan belum dihapus; bisa dihapus setelah kamu setuju.
 
 ✅ **KERJAKAN:**
 
@@ -548,6 +562,7 @@ BreakLock
 | Tanggal | Perubahan |
 |---|---|
 | 2026-12-19 | Dokumen dibuat: Milestone 1 (pivot crosshair + lock target dengan target simulasi), Milestone 2 ditandai belum dikerjakan. |
+| 2026-12-19 | Fase D dan E dikerjakan via MCP: `Crosshair_UI_WB` (brush + `SetCrosshairColor`) dan `LockOn_B_AC` (scan timer, trace, interface, toggle lock, kamera `RInterp To`, break lock). Compile bersih, disimpan. Fase F (input) dan G (pasang HUD) belum. |
 
 ---
 
