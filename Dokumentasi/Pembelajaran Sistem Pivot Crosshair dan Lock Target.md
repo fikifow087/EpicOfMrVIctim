@@ -563,6 +563,37 @@ BreakLock
 |---|---|
 | 2026-12-19 | Dokumen dibuat: Milestone 1 (pivot crosshair + lock target dengan target simulasi), Milestone 2 ditandai belum dikerjakan. |
 | 2026-12-19 | Fase D dan E dikerjakan via MCP: `Crosshair_UI_WB` (brush + `SetCrosshairColor`) dan `LockOn_B_AC` (scan timer, trace, interface, toggle lock, kamera `RInterp To`, break lock). Compile bersih, disimpan. Fase F (input) dan G (pasang HUD) belum. |
+| 2026-12-21 | Menambahkan rancangan **Self-Contained Modular (`LockOn_B_AC`)** bergaya "lego": cukup pasang komponen ke `MrVictim_BP_C`. Menambahkan variabel `SphereDebugDraw` (Boolean, Instance Editable, kategori `LockOn Settings`) ke `LockOn_B_AC` via `unreal-mcp` dan compile bersih. |
+| 2026-12-21 | Memperbaiki `LockOn_B_AC` agar benar-benar self-contained via `unreal-mcp`: (1) `ReceiveBeginPlay` mengecek `IsLocallyControlled`, memanggil `Actor.EnableInput`, membuat & menampilkan `Crosshair_UI_WB`, lalu menyimpannya ke `CrosshairRef`; (2) menambahkan event `LockOn_IA` (`Triggered`) → `ToggleLock` di dalam `LockOn_B_AC:EventGraph`; (3) membungkus `DrawDebugSphere` di `ScanCrosshair` dengan `Branch (SphereDebugDraw)`. Compile bersih. |
+| 2026-12-21 | Memperbaiki warna crosshair & reset timer lock di `LockOn_B_AC`: `ToggleLock` menyetel crosshair **putih** `(1,1,1,1)` saat lock, `BreakLock` membersihkan timer (`K2_ClearAndInvalidateTimerHandle` + `K2_ClearTimer "UpdateLockCamera"`), mengosongkan `LockedTarget`, dan menyetel crosshair **hitam** `(0,0,0,1)` saat unlock. Menyambungkan kembali `AddMappingContext.then` → `Set BaseArmLength` di `MrVictim_BP_C`. Compile bersih. |
+
+---
+
+## 9. Arsitektur Self-Contained / Modular ("Lego" Component)
+
+**Ya, sistem ini bisa dibuat 100% self-contained** di dalam `LockOn_B_AC`, sehingga di `MrVictim_BP_C` kamu cukup **+ Add → `LockOn_B_AC`** di panel **Components** — tanpa menambah node crosshair, input, atau timer ke Event Graph karakter.
+
+### 9.1 Pengaturan di Panel Details `LockOn_B_AC`
+
+| Variabel | Tipe | Default | Fungsi |
+|---|---|---|---|
+| `MaxLockDistance` | Float | `1800` | Jangkauan maksimum saat target terkunci. Jika jarak kamera → target melebihi nilai ini, lock otomatis lepas. Bola debug mengikuti radius ini. |
+| `TraceDistance` | Float | `1500` | Sejauh mana line trace crosshair mencari kandidat target. |
+| `SphereDebugDraw` | Boolean | `false` | Jika dicentang, menggambar bola debug (`Draw Debug Sphere`) dengan radius `MaxLockDistance` saat scan/lock untuk mempermudah pengujian jarak. |
+
+### 9.2 Yang Dipindahkan ke Dalam `LockOn_B_AC`
+
+1. **Inisialisasi HUD Crosshair (di `BeginPlay` `LockOn_B_AC`):**
+   - Cek `Get Owner` → `Cast To Pawn` → **`Is Locally Controlled`** (penting untuk multiplayer agar crosshair hanya dibuat untuk pemain lokal).
+   - `Create Widget (Crosshair_UI_WB)` → `Add to Viewport` → simpan ke `CrosshairRef`.
+2. **Debug Sphere (`SphereDebugDraw`):**
+   - Di awal `ScanCrosshair` / `UpdateLockCamera`, beri `Branch (SphereDebugDraw)`:
+     - `True` → `Draw Debug Sphere` (Center = `Get Camera Location`, Radius = `MaxLockDistance`, Segments = `16`, Duration = `0.1` untuk scan atau `0.05` untuk lock).
+     - `False` → lanjutkan tanpa debug draw (aman untuk performa low-spec GT 640 / i5-3470).
+3. **Compile & Pemasangan:**
+   - Variabel `SphereDebugDraw` sudah ditambahkan ke `LockOn_B_AC` via `unreal-mcp` (Instance Editable, kategori `LockOn Settings`).
+   - Pastikan juga `MaxLockDistance` dan `TraceDistance` diset **Instance Editable** bila ingin diatur per-karakter dari panel Details.
+   - Di `MrVictim_BP_C`: cukup pasang komponen `LockOn_B_AC`.
 
 ---
 
