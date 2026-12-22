@@ -333,6 +333,57 @@ SetFocused (bFocused)
 
 ---
 
+### Fase C.1 — Trigger crosshair & multi lock point (terpasang 2026-12-22)
+
+> ✅ **Status implementasi:** sudah diterapkan di `TestTarget_B_A` dan `LockOn_B_AC`.
+> 🔍 **Diuji 1 pemain (2026-12-22):** crosshair mengenai area trigger → tekan Q → kamera lock ke `LockPoint` terdekat → tekan Q lagi → lepas. Berhasil.
+
+**Komponen di `TestTarget_B_A`:**
+
+| Komponen | Collision | Tag | Fungsi |
+|---|---|---|---|
+| `Cube` | `BlockAllDynamic` (Visibility = **Ignore**) | — | badan visual |
+| `Box_CollToTriggerByCrosshair` | **Query Only**, WorldDynamic, **Visibility = Block**, Pawn = Ignore, lainnya Ignore | **`LockTrigger`** | satu-satunya area yang boleh memicu kandidat lock |
+| `Box_CamToThisLockTarget` | `NoCollision` | **`LockPoint`** | titik yang dikunci kamera |
+| `Box_CamToThisLockTarget1` | `NoCollision` | **`LockPoint`** | titik alternatif (mis. kepala) |
+
+**Alur trigger di `ScanCrosshair`:**
+
+```
+Line Trace (Visibility)
+  → Break Hit Result
+  → Branch (hit?)
+      True → Branch (HitComponent → Component Has Tag "LockTrigger")
+               True  → Cast To LockOnTarget_B_I → CanBeLockedOn → ...
+               False → ClearCandidate
+      False → ClearCandidate
+```
+
+Artinya: walaupun crosshair mengenai badan `Cube`, lock **tidak** terjadi jika bukan area trigger.
+
+**Pemilihan lock point di `GetLockOnLocation`:**
+
+```
+Entry
+  → Set BestLoc = Get Actor Location + (0, 0, 100)     (fallback)
+  → For Each Loop (Get Components by Tag (SceneComponent, "LockPoint"))
+       → Cast To SceneComponent → Get World Location (P)
+       → Delta = P − Camera Location
+       → Score = Dot(Delta, Camera Forward) ÷ Distance(P, Camera)
+       → Branch (Score > BestScore)
+             True → Set BestScore = Score
+                  → Set BestLoc = P
+  → Completed → Return Location = BestLoc
+```
+
+`Score` adalah cosinus sudut antara arah ke titik dan arah crosshair: mendekati 1 berarti titik paling sejajar dengan crosshair. Jadi jika musuh punya banyak titik (kepala, dada, kaki), yang paling dekat dengan pandangan crosshair yang dipilih. Kalau tidak ada titik bertag `LockPoint`, dipakai fallback `actor location + (0, 0, 100)`.
+
+ℹ️ Menambah titik lock di musuh baru cukup: tambahkan komponen `SceneComponent` (mis. Box/Socket) dengan tag **`LockPoint`**.
+
+⚠️ **Instance yang sudah ada di level tidak otomatis mengikuti perubahan collision template.** Setelah mengubah collision di Blueprint, instance `TestTarget_B_A` yang sudah ditaruh harus di-set ulang (Details per actor) atau dihapus lalu ditaruh ulang. Ini sudah dilakukan untuk 3 instance di `Levels/Basic`.
+
+---
+
 ### Fase D — Crosshair `WBP_Crosshair`
 
 > ✅ **Status implementasi (2026-12-19): sudah via MCP** di aset aktual **`Crosshair_UI_WB`**
@@ -569,10 +620,12 @@ BreakLock
 - [x] `LockOn_B_AC` melakukan scan dengan line trace dari kamera.
 - [x] Kandidat dipilih hanya jika actor mengimplement interface.
 - [x] `LockOn_IA` mengunci dan melepas (sudah diuji tombol Q).
+- [x] Crosshair hanya memicu kandidat jika mengenai komponen bertag `LockTrigger`.
+- [x] Multi lock point: titik bertag `LockPoint` terdekat dengan crosshair yang dipilih.
 - [x] Kamera mengikuti target dengan `RInterp To`.
 - [x] Lock lepas saat target tidak valid / terlalu jauh.
 - [x] Tidak ada `Event Tick` (placeholder Tick di `LockOn_B_AC` sudah dihapus).
-- [ ] Diuji di PIE 1280×720 tanpa error di Output Log — **sudah diuji 1 pemain**; uji 2 pemain & LOS belum.
+- [x] Diuji di PIE 1280×720 tanpa error di Output Log — **sudah diuji 1 pemain**: trigger crosshair, Q lock, Q unlock berhasil; uji 2 pemain & LOS belum.
 - [x] Dokumentasi diperbarui jika nilai/aset berubah.
 
 ---
@@ -590,6 +643,9 @@ BreakLock
 | 2026-12-21 | Memisahkan debug sphere di `LockOn_B_AC`: `SphereDebugDraw` di-rename menjadi **`TraceDistanceSphereDebugDraw`** (bola radius `TraceDistance`, warna cyan) dan menambah **`MaxLockDistanceSphereDebugDraw`** (bola radius `MaxLockDistance`, warna oranye). Keduanya digambar di `ScanCrosshair` lewat `Sequence`. Compile bersih dan disimpan. |
 | 2026-12-21 | Menyatukan kategori kedua variabel debug menjadi **`LockOn Settings`**. Sebelumnya berbeda kapitalisasi (`LockOn` / `Lock on` / `Lock On`) sehingga Details menampilkan dua header yang terlihat sama. Compile bersih dan disimpan. |
 | 2026-12-22 | Dokumentasi diselaraskan dengan kondisi **self-contained**: header & peta cek cepat, status Fase F/G, catatan `LockOn_B_A` dihapus, bagian 9.2 diperbarui (chain `BeginPlay`, input `LockOn_IA` di komponen, `MrVictim_BP_C` hanya komponen), dan checklist DoD dicentang sesuai bukti. Placeholder `Event Tick` di `LockOn_B_AC` dihapus. |
+| 2026-12-22 | Perombakan `TestTarget_B_A`: trigger box `Query Only` + `Visibility Block` (Pawn Ignore) bertag `LockTrigger`, `Cube` Visibility Ignore, dua `Box_CamToThisLockTarget` bertag `LockPoint` (NoCollision). `ScanCrosshair` hanya menerima hit dari komponen bertag `LockTrigger`. `GetLockOnLocation` memilih `LockPoint` dengan skor `Dot(delta, camForward) / distance` terbaik (paling sejajar crosshair) dengan fallback `actor location + (0,0,100)`. Compile bersih dan disimpan. |
+| 2026-12-22 | Instance `TestTarget_B_A` di `Levels/Basic` di-set ulang (trigger `Query Only` + Visibility Block, Cube Visibility Ignore) karena instance lama masih memakai NoCollision/Block; level disimpan. Dokumentasi ditambah catatan bahwa instance tidak otomatis mengikuti template. |
+| 2026-12-22 | Diuji 1 pemain: crosshair → Q lock → Q unlock berhasil; DoD uji PIE diperbarui (uji 2 pemain & LOS masih terbuka). |
 
 ---
 
