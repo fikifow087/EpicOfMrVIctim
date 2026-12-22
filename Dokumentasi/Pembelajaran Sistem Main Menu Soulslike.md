@@ -34,10 +34,17 @@ Pada **Milestone 1**, kita membangun **Main Menu bergaya Souls-like** yang berdi
    - Tab yang **tidak aktif** menyusut menjadi **`80 × 80`** (kotak 1:1).
    - Menekan `II` membuat `I` menyusut jadi `80 × 80` dan `II` melebar jadi `160 × 80`, begitu seterusnya.
 4. Di tab **`I` (Inventory)** terdapat grid **5 kolom × 4 baris (20 kotak)** ukuran `160 × 160` dengan jarak antar kotak `40 px`.
-5. Item percobaan **`SusuWaifu_Item_ICON512.png`** berada di kotak pertama. Saat diklik, panel kanan menampilkan:
+5. Item percobaan **`SusuWaifu_Item_ICON512.png`** berada di kotak pertama (`GridCell1`). Saat diklik, panel kanan menampilkan:
    - **Item Name:** `Susu Waifu`
    - **Item Description:** `Susu Waifu adalah air penyembuh`
    - **Viewport Icon:** gambar `Susu Waifu` ukuran `280 × 280`.
+6. **Simulasi & Debug Cepat (Tombol `X`):** tekan **`X`** di keyboard untuk mensimulasikan pengambilan item:
+   - Item `Susu Waifu` ditambahkan/dimunculkan ke `GridCell1` di Inventory.
+   - Suara notifikasi diputar (`Play Sound 2D`).
+   - Muncul widget notifikasi bertuliskan **`"Kamu mendapat kan Susu Waifu"`** dengan timing:
+     - **Transisi IN:** `0.2` detik
+     - **HOLD (diam di layar):** `2.0` detik
+     - **Transisi OUT:** `2.0` detik
 
 ---
 
@@ -51,6 +58,9 @@ Pada **Milestone 1**, kita membangun **Main Menu bergaya Souls-like** yang berdi
 | **`Widget Switcher` + `Set Active Widget Index`** | Berpindah antar halaman tab (`0 = Inventory`, `1 = Equipment`, `2 = PlayerStats`) dalam satu widget tanpa `Create Widget` berulang kali. | Menghapus & membuat ulang widget tiap ganti tab boros memori & lambat. |
 | **`Set Input Mode Game And UI`** + **`Set Show Mouse Cursor = true`** | Saat menu terbuka, pemain bisa klik tombol tab & item, sekaligus tombol **`Z`** tetap bisa menutup menu. | `Set Input Mode UI Only` bisa membuat event keyboard `Z` di Pawn/Controller tidak terpanggil saat fokus bukan di widget. |
 | **`Image.SetBrushFromTexture`** | Mengganti gambar preview item di `Item_SusuWaifu_InViewport` langsung saat slot diklik. | Membuat widget preview baru tiap item diklik boros memori. |
+| **Keyboard Event `X` + `Play Sound 2D`** | Simulasi & debug cepat tambah item + suara tanpa perlu membuat sistem pickup/drop dulu. | Harus membuat actor pickup di level hanya untuk mengetes UI. |
+| **Widget Animation (`Play Animation`) + Timer Hold `2.0` s** | Mengatur **Transisi IN (`0.2` s)**, **HOLD (`2.0` s)**, dan **Transisi OUT (`2.0` s)** secara presisi tanpa `Event Tick`. | Memakai `Delay` berantai rawan menumpuk jika tombol `X` ditekan berkali-kali. |
+| **`Format Text`** | Membentuk teks dinamis `"Kamu mendapat kan {ItemName}"` dengan rapi. | Menggabung string manual dengan banyak node `Append`. |
 
 ---
 
@@ -112,6 +122,25 @@ On Clicked (Item_SusuWaifu_BTN)
   → Item_SusuWaifu_InViewport → Set Brush from Texture (T_SusuWaifu_Item_ICON512, bMatchSize = false)
 ```
 
+### 3.4 Simulasi & Debug Cepat Tambah Item + Notifikasi (Tombol `X`)
+
+```
+Keyboard Event "X" (Pressed) di BPAC_MainMenu
+  → Set bHasSusuWaifu = true
+  → Jika MainMenuRef valid → MainMenuRef.UnlockSusuWaifu() (Item_SusuWaifu_BTN → Set Visibility = Visible)
+  → Play Sound 2D (Sound = NotifySound_Cue/Wave)
+  → Branch (Is Valid NotifyWidgetRef)
+      False → Create Widget (WBP_ItemNotification) → Set NotifyWidgetRef → Add to Viewport (ZOrder = 20)
+  → NotifyWidgetRef.ShowNotification(ItemName = "Susu Waifu")
+      → Format Text ("Kamu mendapat kan {ItemName}") → Set Text (Notif_TXT)
+      → Clear Timer (HoldTimer)
+      → Play Animation (Anim_In, durasi 0.2 detik)
+      → Set Timer by Function Name ("StartHoldToOut", Time = 0.2 + 2.0 = 2.2 detik, Looping = false) → HoldTimer
+
+StartHoldToOut (setelah 0.2s IN + 2.0s HOLD)
+  → Play Animation (Anim_Out, durasi 2.0 detik)
+```
+
 ---
 
 ## 4. Catatan Performa Low-Spec
@@ -151,7 +180,7 @@ Content/Systems/MainMenu_Soulslike/
 ├── Components/
 ├── Demo/
 ├── Textures/
-└── UI/
+└── UI/            (nanti berisi WBP_MainMenu & WBP_ItemNotification)
 ```
 ℹ️ **INFO:** Jangan menaruh aset apa pun di luar `Content/Systems/MainMenu_Soulslike/` agar nanti mudah di-copy ke proyek utama FIKIFOW.
 
@@ -247,8 +276,9 @@ Content/Systems/MainMenu_Soulslike/
 | Baris 3 (`Y=440`) | `GridCell11` | `GridCell12` | `GridCell13` | `GridCell14` | `GridCell15` |
 | Baris 4 (`Y=640`) | `GridCell16` | `GridCell17` | `GridCell18` | `GridCell19` | `GridCell20` |
 
-4. **Isi `GridCell1` dengan Item Percobaan:**
+4. **Isi `GridCell1` dengan Item Percobaan (untuk Simulasi Debug `X`):**
    - Di dalam `GridCell1`, seret **`Button`** → rename **`Item_SusuWaifu_BTN`** (Is Variable ✅).
+   - Di panel **Details → Behavior → Visibility**, set awal ke **`Collapsed`** *(supaya awalnya kosong sebelum tombol `X` ditekan untuk mengambil item)*.
    - Di dalam `Item_SusuWaifu_BTN`, seret **`Image`** → rename **`Item_SusuWaifu_InCell`** → set Brush Image ke **`T_SusuWaifu_Item_ICON512`**.
 
 ---
@@ -289,6 +319,7 @@ Content/Systems/MainMenu_Soulslike/
    - **`On Clicked (TAB1_BTN)`** → **`SelectTab(0)`**; **`On Clicked (TAB2_BTN)`** → **`SelectTab(1)`**; **`On Clicked (TAB3_BTN)`** → **`SelectTab(2)`**.
    - **`On Clicked (Item_SusuWaifu_BTN)`** → set teks `ItemName_Value_TXT = "Susu Waifu"`, `ItemDesc_Value_TXT = "Susu Waifu adalah air penyembuh"`, dan `Item_SusuWaifu_InViewport → Set Brush from Texture (T_SusuWaifu_Item_ICON512)`.
 4. Klik **Compile** dan **Save**.
+5. *(Untuk sinkronisasi debug `X`)*: Buat Function **`UnlockSusuWaifu`** di `WBP_MainMenu` → ambil `Item_SusuWaifu_BTN` → **`Set Visibility`** = **`Visible`**.
 
 ---
 
@@ -309,12 +340,63 @@ Content/Systems/MainMenu_Soulslike/
 
 ---
 
-### LANGKAH 12 : Pasang ke Character & Uji Play
+### LANGKAH 12 : Buat Widget Notifikasi `WBP_ItemNotification` (IN `0.2s`, HOLD `2.0s`, OUT `2.0s`)
+✅ **KERJAKAN:**
+1. Masuk ke folder `Content/Systems/MainMenu_Soulslike/UI/` → klik kanan → **User Interface → Widget Blueprint** → pilih **User Widget** → beri nama **`WBP_ItemNotification`** → buka.
+2. Di tab **Designer**:
+   - Tambahkan **`Canvas Panel`** → di dalamnya seret **`Border`** bernama **`Notif_BOX`** (atur posisi di bagian bawah-tengah layar, mis. Anchor Bottom Center, Size `520 × 70`, warna hitam semi-transparan `#000000` Alpha `0.8`).
+   - Di dalam `Notif_BOX`, masukkan **`Text`** bernama **`Notif_TXT`** (centang **Is Variable** ✅, teks awal `"Kamu mendapat kan Susu Waifu"`, warna putih, rata tengah).
+   - Set **`Notif_BOX` → Render Opacity = `0.0`** sebagai kondisi awal sebelum animasi masuk.
+3. Di tab **Animations** (kiri bawah Designer), buat **2 animasi**:
+   - Klik **+ Animation** → beri nama **`Anim_In`**:
+     - Tambahkan Track **`Notif_BOX` → Render Opacity**.
+     - Keyframe di `0.00 s` = **`0.0`**, Keyframe di **`0.20 s`** = **`1.0`**. *(Transisi IN = `0.2` detik)*
+   - Klik **+ Animation** → beri nama **`Anim_Out`**:
+     - Tambahkan Track **`Notif_BOX` → Render Opacity**.
+     - Keyframe di `0.00 s` = **`1.0`**, Keyframe di **`2.00 s`** = **`0.0`**. *(Transisi OUT = `2.0` detik)*
+4. Pindah ke tab **Graph**:
+   - Buat variabel **`HoldTimer`** (`Timer Handle`).
+   - Buat Function **`ShowNotification`** (Input: `ItemName` bertipe **Text**):
+     - Panggil **`Format Text`** dengan Format = **`Kamu mendapat kan {ItemName}`** → hubungkan ke `Notif_TXT → SetText`.
+     - Panggil **`Clear and Invalidate Timer by Handle (HoldTimer)`** (mencegah timer lama menumpuk jika `X` ditekan cepat).
+     - Panggil **`Play Animation`** (`In Animation = Anim_In`).
+     - Panggil **`Set Timer by Function Name`** (`Function Name = "StartHoldToOut"`, `Time = 2.2`, `Looping = false`) → simpan ke **`HoldTimer`**. *(Total `0.2s` IN + `2.0s` HOLD = `2.2` detik sebelum OUT)*
+   - Buat Function **`StartHoldToOut`**:
+     - Panggil **`Play Animation`** (`In Animation = Anim_Out`).
+5. Klik **Compile** dan **Save**.
+
+---
+
+### LANGKAH 13 : Tambahkan Simulasi & Debug Cepat Tombol `X` di `BPAC_MainMenu`
+✅ **KERJAKAN:**
+1. Buka kembali **`BPAC_MainMenu`**.
+2. Tambahkan 3 variabel baru:
+   - **`NotifyWidgetRef`** (`WBP_ItemNotification` Object Reference)
+   - **`bHasSusuWaifu`** (`Boolean`, default `false`)
+   - **`NotifySound`** (`Sound Base` Object Reference, **Instance Editable** ✅ — pilih suara dari Engine/Starter Content atau Sound Cue apa saja)
+3. Di **Event Graph**, klik kanan → cari **`Input → Keyboard Events → X`** (**tanpa** IMC/Enhanced Input).
+4. Dari pin **`Pressed`**:
+   - Set **`bHasSusuWaifu = true`**.
+   - Cek `Is Valid (MainMenuRef)` → jika `true`, panggil **`MainMenuRef → UnlockSusuWaifu`**.
+   - Panggil **`Play Sound 2D`** (`Sound = NotifySound`).
+   - Cek `Is Valid (NotifyWidgetRef)` → jika `false`, **`Create Widget (WBP_ItemNotification)`** → simpan ke `NotifyWidgetRef` → **`Add to Viewport (ZOrder = 20)`**.
+   - Panggil **`NotifyWidgetRef → ShowNotification`** (`ItemName = "Susu Waifu"`).
+5. *(Tambahan di tombol `Z` saat membuka menu)*: setelah `Add to Viewport` `MainMenuRef`, cek `Branch (bHasSusuWaifu)` → jika `true`, panggil **`MainMenuRef → UnlockSusuWaifu`** agar item tetap muncul meskipun `X` ditekan sebelum menu dibuka.
+6. Klik **Compile** dan **Save**.
+
+---
+
+### LANGKAH 14 : Pasang ke Character & Uji Play
 ✅ **KERJAKAN:**
 1. Buka Character uji di proyekmu (mis. `BP_ThirdPersonCharacter` atau Character kosong di `Demo/`).
 2. Di panel **Components** (kiri atas) → klik **+ Add** → ketik **`BPAC_MainMenu`** → pilih.
 3. Klik **Compile** dan **Save**.
-4. Klik **Play** → tekan **`Z`** → coba klik **`II`**, **`III`**, **`I`**, lalu klik gambar **Susu Waifu** di `GridCell1`, dan tekan **`Z`** lagi untuk menutup menu.
+4. Klik **Play**:
+   - Tekan **`X`** → dengar suara notifikasi, lihat teks **`"Kamu mendapat kan Susu Waifu"`** muncul dalam `0.2s`, bertahan `2.0s`, lalu memudar keluar `2.0s`.
+   - Tekan **`Z`** → Main Menu terbuka, cek `GridCell1` sekarang berisi **Susu Waifu**.
+   - Klik **`II`**, **`III`**, **`I`** → cek animasi navbar.
+   - Klik gambar **Susu Waifu** di `GridCell1` → cek nama, deskripsi, dan gambar viewport di kanan berubah sesuai.
+   - Tekan **`Z`** lagi → Main Menu tertutup, kamera kembali normal.
 
 ---
 
@@ -328,6 +410,7 @@ Content/Systems/MainMenu_Soulslike/
 | Teks `"I"`, `"II"`, `"III"` melar/gepeng | Animasi memakai `Render Transform Scale` bukan `Size Box`. | Gunakan **`SizeBox.SetWidthOverride`**. |
 | Gambar `Susu Waifu` tidak tampil / blur | Texture Group belum `UI` atau belum `Set Brush from Texture`. | Set `Texture Group = UI` & `Compression = UserInterface2D (RGBA)` di `T_SusuWaifu_Item_ICON512`. |
 | Layout tidak sejajar dengan Affinity | Screen Size Designer bukan `1920×1080` atau grid snap bukan `40`. | Set Screen Size ke **`1920x1080`** dan Grid Size ke **`40` px**, lalu cek angka `X, Y, W, H` di Panel Details. |
+| Tekan `X` notifikasi tidak muncul / tidak ada suara | `NotifySound` belum diisi atau `Anim_In` tidak mengubah `Render Opacity` dari `0` ke `1`. | Isi variabel `NotifySound` di `BPAC_MainMenu` dan pastikan keyframe `Anim_In` (`0.0s = 0.0`, `0.2s = 1.0`) serta `HoldTimer = 2.2s`. |
 
 ---
 
@@ -340,6 +423,7 @@ Content/Systems/MainMenu_Soulslike/
 - [ ] Menekan **`Z`** membuka dan menutup Main Menu tanpa IMC/Enhanced Input.
 - [ ] Animasi Navbar `I / II / III` melebar ke `160×80` saat aktif dan menyusut ke `80×80` saat tidak aktif (pakai timer + `FInterp To`, **tanpa `Event Tick`**).
 - [ ] Klik `Item_SusuWaifu_BTN` di `GridCell1` menampilkan nama, deskripsi, dan gambar `Susu Waifu` di panel kanan.
+- [ ] Menekan **`X`** memutar suara (`Play Sound 2D`), memunculkan `Susu Waifu` di `GridCell1`, dan menampilkan `WBP_ItemNotification` (`"Kamu mendapat kan Susu Waifu"`) dengan timing **IN `0.2s` → HOLD `2.0s` → OUT `2.0s`**.
 - [ ] Compile bersih (`0 error, 0 warning`) dan diuji di PIE (`1280×720`).
 
 ---
@@ -357,3 +441,4 @@ Content/Systems/MainMenu_Soulslike/
 ## Catatan Perubahan
 
 - 2026-12-22 — Membuat dokumentasi panduan **Milestone 1** sistem `MainMenu_Soulslike` untuk **LUPIN** (gaya `Pembelajaran Sistem Stat UI Bleeding_v2.md`). Koordinat, ukuran, dan penamaan layer diekstrak langsung dari `Main_Menu_ALL.psd` (`1920 × 1080`, grid `40 px`). Nama node UE 5.9 (`SetInputMode_GameAndUIEx`, `SetInputMode_GameOnly`, `bShowMouseCursor`, `WidgetSwitcher.SetActiveWidgetIndex`, `SizeBox.SetWidthOverride`, `Image.SetBrushFromTexture`, `FInterpTo`, `K2_SetTimer`) diverifikasi langsung via `unreal-mcp`.
+- 2026-12-22 (Revisi) — Menambahkan sistem simulasi & debug cepat tombol **`X`** (`WBP_ItemNotification` dengan transisi IN `0.2s`, HOLD `2.0s`, OUT `2.0s`, `GameplayStatics.PlaySound2D`, `FormatText`, dan `UnlockSusuWaifu` di `WBP_MainMenu`). Nama node diverifikasi via `unreal-mcp`.
