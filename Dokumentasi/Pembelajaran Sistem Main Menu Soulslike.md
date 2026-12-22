@@ -283,12 +283,16 @@ Content/Systems/MainMenu_Soulslike/
 
 ---
 
-### LANGKAH 9 : Buat Placeholder Tab 2 & Tab 3
+### LANGKAH 9 : Buat Placeholder Showcase Tab 2 & Tab 3 (Teks di Tengah)
 ✅ **KERJAKAN:**
-1. Seret **`Canvas Panel`** ke dalam **`MainMenu_Switcher`** → rename **`TAB2_Equipment`**. Tambahkan satu `Text` bertuliskan `"TAB 2 — EQUIPMENT (Milestone berikutnya)"`.
-2. Seret **`Canvas Panel`** ke dalam **`MainMenu_Switcher`** → rename **`TAB3_PlayerStats`**. Tambahkan satu `Text` bertuliskan `"TAB 3 — PLAYER STATS (Milestone berikutnya)"`.
+1. Seret **`Canvas Panel`** ke dalam **`MainMenu_Switcher`** → rename **`TAB2_Equipment`**.
+   - Masukkan **`Border`** (Size `1760 × 840`, warna marun gelap `#800000`, Position `(0, 0)`).
+   - Masukkan **`Text`** di dalam `TAB2_Equipment` → atur **Anchor = Center `(0.5, 0.5)`**, **Alignment = `(0.5, 0.5)`**, **Position X = `0`, Position Y = `0`**, **Justification = Center**, **Size To Content** ✅ → isi teks: **`"INI menu untuk Equipment"`**.
+2. Seret **`Canvas Panel`** ke dalam **`MainMenu_Switcher`** → rename **`TAB3_PlayerStats`**.
+   - Masukkan **`Border`** (Size `1760 × 840`, warna marun gelap `#800000`, Position `(0, 0)`).
+   - Masukkan **`Text`** di dalam `TAB3_PlayerStats` → atur **Anchor = Center `(0.5, 0.5)`**, **Alignment = `(0.5, 0.5)`**, **Position X = `0`, Position Y = `0`**, **Justification = Center**, **Size To Content** ✅ → isi teks: **`"INI menu untuk Tab III (Showcase)"`**.
 
-🔍 **CEK:** Di dalam `MainMenu_Switcher` sekarang ada 3 anak berurutan: `TAB1_Inventory` (index 0), `TAB2_Equipment` (index 1), `TAB3_PlayerStats` (index 2).
+🔍 **CEK:** Di dalam `MainMenu_Switcher` sekarang ada 3 anak berurutan: `TAB1_Inventory` (index 0), `TAB2_Equipment` (index 1), `TAB3_PlayerStats` (index 2). Saat tombol `II` atau `III` diklik di Playtest, teks showcase muncul tepat di tengah layar menu.
 
 ---
 
@@ -442,3 +446,4 @@ Content/Systems/MainMenu_Soulslike/
 
 - 2026-12-22 — Membuat dokumentasi panduan **Milestone 1** sistem `MainMenu_Soulslike` untuk **LUPIN** (gaya `Pembelajaran Sistem Stat UI Bleeding_v2.md`). Koordinat, ukuran, dan penamaan layer diekstrak langsung dari `Main_Menu_ALL.psd` (`1920 × 1080`, grid `40 px`). Nama node UE 5.9 (`SetInputMode_GameAndUIEx`, `SetInputMode_GameOnly`, `bShowMouseCursor`, `WidgetSwitcher.SetActiveWidgetIndex`, `SizeBox.SetWidthOverride`, `Image.SetBrushFromTexture`, `FInterpTo`, `K2_SetTimer`) diverifikasi langsung via `unreal-mcp`.
 - 2026-12-22 (Revisi) — Menambahkan sistem simulasi & debug cepat tombol **`X`** (`WBP_ItemNotification` dengan transisi IN `0.2s`, HOLD `2.0s`, OUT `2.0s`, `GameplayStatics.PlaySound2D`, `FormatText`, dan `UnlockSusuWaifu` di `WBP_MainMenu`). Nama node diverifikasi via `unreal-mcp`.
+- 2026-12-22 (Revisi 2) — Memperjelas `LANGKAH 9` untuk showcase Tab 2 (`"INI menu untuk Equipment"`) dan Tab 3 (`"INI menu untuk Tab III (Showcase)"`) tepat di tengah panel (`Anchor Center (0.5, 0.5)`, `Alignment (0.5, 0.5)`).
