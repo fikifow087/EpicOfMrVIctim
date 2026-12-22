@@ -2,9 +2,19 @@
 
 > **Milestone 1 — Pivot Crosshair + Lock Target (simulasi tanpa musuh)**
 > Proyek: *EpicOfMrVictim* · UE 5.9 · 100% Blueprint · Target 30 FPS (GT 640 / i5-3470)
-> Folder sistem (rencana): `/Game/Systems/FIKIFOW_LockOn/`
-> Status: **DOKUMEN PANDUAN** — Milestone 1 belum dibuat di editor.
+> Folder sistem: `/Game/Systems/FIKIFOW_Crosshair_and_LockOn/`
+> Status: **TERIMPLEMENTASI & SELF-CONTAINED** — logika ada di `LockOn_B_AC` (input, crosshair, scan, lock, kamera), target simulasi `TestTarget_B_A`, interface `LockOnTarget_B_I`, crosshair `Crosshair_UI_WB`, input `LockOn_IA` (sudah termapping di `IMC_Default`).
 > **Milestone 2 BELUM dikerjakan** dan sengaja ditunda (lihat bagian terakhir).
+
+> **Cek cepat kondisi sekarang:**
+>
+> | Hal | Kondisi |
+> |---|---|
+> | `MrVictim_BP_C` | hanya memasang komponen `LockOn_B_AC` (tidak ada node crosshair/input/lock) |
+> | Input lock | event `LockOn_IA` ada **di dalam** `LockOn_B_AC` |
+> | Crosshair | dibuat & ditampilkan dari `LockOn_B_AC.BeginPlay` (hanya pemain lokal) |
+> | Target simulasi | `TestTarget_B_A` mengimplement `LockOnTarget_B_I` |
+> | `LockOn_B_A` (Actor lama) | sudah dihapus |
 
 ---
 
@@ -359,7 +369,7 @@ SetCrosshairColor (Color)
 > `ScanCrosshair`, `ClearCandidate`, `ToggleLock`, `UpdateLockCamera`, `BreakLock`, dan
 > `SetCrosshairColorIfValid`. Interface dipanggil lewat `Cast To LockOnTarget_B_I` + message.
 > Compile bersih dan aset disimpan.
-> ℹ️ `LockOn_B_A` (Actor kosong) masih ada dan belum dihapus; bisa dihapus setelah kamu setuju.
+> ℹ️ `LockOn_B_A` (Actor kosong) sudah dihapus. Yang dipakai sekarang `LockOn_B_AC`.
 
 ✅ **KERJAKAN:**
 
@@ -469,6 +479,11 @@ BreakLock
 
 ### Fase F — Input lock
 
+> ✅ **Status (self-contained):** event `LockOn_IA → Triggered → ToggleLock` sudah ada **di dalam
+> `LockOn_B_AC`**. `MrVictim_BP_C` tidak perlu node input lock. `LockOn_IA` sudah termapping
+> di `IMC_Default`.
+> Langkah manual di bawah adalah versi lama (input di karakter) — simpan sebagai penjelasan.
+
 ✅ **KERJAKAN:**
 
 1. Di folder `InputActions`: klik kanan → **Input → Input Action** → nama `IA_LockOn` → Value Type `Digital (bool)`.
@@ -481,6 +496,11 @@ BreakLock
 ---
 
 ### Fase G — HUD crosshair
+
+> ✅ **Status (self-contained):** crosshair dibuat, diisi ke `CrosshairRef`, dan ditambahkan ke
+> Viewport dari **`LockOn_B_AC.BeginPlay`** (hanya jika `Is Locally Controlled`).
+> `MrVictim_BP_C` tidak perlu node HUD.
+> Langkah manual di bawah adalah versi lama (HUD di karakter) — simpan sebagai penjelasan.
 
 ✅ **KERJAKAN:**
 
@@ -543,17 +563,17 @@ BreakLock
 
 ## 7. Checklist Definition of Done (Milestone 1)
 
-- [ ] `BPI_LockOnTarget` punya `CanBeLockedOn`, `GetLockOnLocation`, `SetFocused`.
-- [ ] `BP_TestTarget` mengimplement interface dan bisa ditaruh di level.
-- [ ] `WBP_Crosshair` tampil dan bisa berubah warna.
-- [ ] `BPAC_LockOn` melakukan scan dengan line trace dari kamera.
-- [ ] Kandidat dipilih hanya jika actor mengimplement interface.
-- [ ] Tombol `IA_LockOn` mengunci dan melepas.
-- [ ] Kamera mengikuti target dengan `RInterp To`.
-- [ ] Lock lepas saat target tidak valid / terlalu jauh.
-- [ ] Tidak ada `Event Tick` baru.
-- [ ] Diuji di PIE 1280×720 tanpa error di Output Log.
-- [ ] Dokumentasi diperbarui jika nilai/aset berubah.
+- [x] `LockOnTarget_B_I` punya `CanBeLockedOn`, `GetLockOnLocation`, `SetFocused`.
+- [x] `TestTarget_B_A` mengimplement interface dan bisa ditaruh di level.
+- [x] `Crosshair_UI_WB` tampil dan bisa berubah warna (putih saat lock, hitam saat unlock).
+- [x] `LockOn_B_AC` melakukan scan dengan line trace dari kamera.
+- [x] Kandidat dipilih hanya jika actor mengimplement interface.
+- [x] `LockOn_IA` mengunci dan melepas (sudah diuji tombol Q).
+- [x] Kamera mengikuti target dengan `RInterp To`.
+- [x] Lock lepas saat target tidak valid / terlalu jauh.
+- [x] Tidak ada `Event Tick` (placeholder Tick di `LockOn_B_AC` sudah dihapus).
+- [ ] Diuji di PIE 1280×720 tanpa error di Output Log — **sudah diuji 1 pemain**; uji 2 pemain & LOS belum.
+- [x] Dokumentasi diperbarui jika nilai/aset berubah.
 
 ---
 
@@ -569,6 +589,7 @@ BreakLock
 | 2026-12-21 | Memperbaiki re-lock dan warna crosshair di `LockOn_B_AC`: `ToggleLock` memanggil `ScanCrosshair` sebelum mengecek kandidat (kandidat selalu segar); pemanggilan set warna di `ScanCrosshair`/`ClearCandidate` dihapus sehingga warna hanya diatur lock: **putih saat lock, hitam saat unlock**; default `CrosshairDot_IMG` dibuat hitam. Compile bersih dan disimpan. |
 | 2026-12-21 | Memisahkan debug sphere di `LockOn_B_AC`: `SphereDebugDraw` di-rename menjadi **`TraceDistanceSphereDebugDraw`** (bola radius `TraceDistance`, warna cyan) dan menambah **`MaxLockDistanceSphereDebugDraw`** (bola radius `MaxLockDistance`, warna oranye). Keduanya digambar di `ScanCrosshair` lewat `Sequence`. Compile bersih dan disimpan. |
 | 2026-12-21 | Menyatukan kategori kedua variabel debug menjadi **`LockOn Settings`**. Sebelumnya berbeda kapitalisasi (`LockOn` / `Lock on` / `Lock On`) sehingga Details menampilkan dua header yang terlihat sama. Compile bersih dan disimpan. |
+| 2026-12-22 | Dokumentasi diselaraskan dengan kondisi **self-contained**: header & peta cek cepat, status Fase F/G, catatan `LockOn_B_A` dihapus, bagian 9.2 diperbarui (chain `BeginPlay`, input `LockOn_IA` di komponen, `MrVictim_BP_C` hanya komponen), dan checklist DoD dicentang sesuai bukti. Placeholder `Event Tick` di `LockOn_B_AC` dihapus. |
 
 ---
 
@@ -587,18 +608,30 @@ BreakLock
 
 ### 9.2 Yang Dipindahkan ke Dalam `LockOn_B_AC`
 
-1. **Inisialisasi HUD Crosshair (di `BeginPlay` `LockOn_B_AC`):**
-   - Cek `Get Owner` → `Cast To Pawn` → **`Is Locally Controlled`** (penting untuk multiplayer agar crosshair hanya dibuat untuk pemain lokal).
-   - `Create Widget (Crosshair_UI_WB)` → `Add to Viewport` → simpan ke `CrosshairRef`.
-2. **Debug Sphere dua jangkauan:**
+1. **Inisialisasi HUD + scan (di `BeginPlay` `LockOn_B_AC`, sudah diverifikasi):**
+   ```
+   BeginPlay
+     → Get Owner → Cast To Pawn
+     → Branch Is Locally Controlled?
+         True  → Get Controller → Cast To PlayerController
+               → Enable Input
+               → Create Widget (Crosshair_UI_WB)
+               → Set CrosshairRef
+               → Add to Viewport
+               → Set Timer by Function Name (ScanCrosshair, 0.1, looping)
+               → Set ScanTimer
+         False → (berhenti)
+   ```
+2. **Input lock:** event `EnhancedInputAction LockOn_IA → Triggered → ToggleLock` ada di dalam `LockOn_B_AC`.
+3. **Debug Sphere dua jangkauan:**
    - Di awal `ScanCrosshair`, `Sequence` menjalankan dua cabang terpisah:
      - `Branch (TraceDistanceSphereDebugDraw)` → `True` → `Draw Debug Sphere` (Center = lokasi pemain, Radius = **`TraceDistance`**, warna **cyan**, Segments = 12, Duration = 0.15).
      - `Branch (MaxLockDistanceSphereDebugDraw)` → `True` → `Draw Debug Sphere` (Radius = **`MaxLockDistance`**, warna **oranye**).
    - Keduanya bisa dinyalakan bersamaan sehingga terlihat dua bola berbeda radius dan warna. Matikan keduanya untuk performa low-spec GT 640 / i5-3470.
-3. **Compile & Pemasangan:**
+4. **Pemasangan:**
    - Kedua variabel debug ada di `LockOn_B_AC` (Instance Editable, kategori `LockOn Settings`).
-   - Pastikan juga `MaxLockDistance` dan `TraceDistance` diset **Instance Editable** bila ingin diatur per-karakter dari panel Details.
-   - Di `MrVictim_BP_C`: cukup pasang komponen `LockOn_B_AC`.
+   - `MaxLockDistance` dan `TraceDistance` bisa diatur per-karakter dari panel Details bila diset Instance Editable.
+   - Di `MrVictim_BP_C`: cukup pasang komponen `LockOn_B_AC` (sudah diverifikasi tidak ada node crosshair/input/lock di Event Graph karakter).
 
 ---
 
