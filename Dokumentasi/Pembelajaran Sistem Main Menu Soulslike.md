@@ -123,128 +123,147 @@ On Clicked (Item_SusuWaifu_BTN)
 
 ---
 
-## 5. Langkah Praktis & Nilai Default (Akurat Sesuai Grid Affinity `40 px`)
+## 5. Langkah Praktis (Ikuti Berurutan dari Langkah 1)
 
-### 5.1 Padanan Grid & Snap to Grid Affinity di Unreal Engine 5.9
+### LANGKAH 1 : Buat folder `Systems`
+✅ **KERJAKAN:**
+1. Buka **Content Browser** di bagian bawah Unreal Editor.
+2. Pastikan kamu sedang berada di folder paling atas **`Content`** (atau **`All/Content`**).
+3. Klik kanan di area kosong Content Browser → pilih **New Folder** → ketik **`Systems`** → tekan **Enter**.
 
-ℹ️ **INFO:** Di Affinity, FIKIFOW memakai:
-- Canvas: **`1920 × 1080`**
-- `Grid and Snapping Axis`: **Mode = Basic**, **Spacing = `40 px`**, **Divisions = `1`**
+### LANGKAH 2 : Buat folder `MainMenu_Soulslike`
+✅ **KERJAKAN:**
+1. Klik dua kali folder **`Systems`** untuk masuk ke dalamnya.
+2. Klik kanan di area kosong → pilih **New Folder** → ketik **`MainMenu_Soulslike`** → tekan **Enter**.
 
-Unreal Engine 5.9 **punya fitur yang sama** di **UMG Designer** agar posisimu presisi:
+### LANGKAH 3 : Buat subfolder di dalam `MainMenu_Soulslike`
+✅ **KERJAKAN:**
+1. Masuk ke dalam folder **`MainMenu_Soulslike`**.
+2. Buat **4 folder** berikut dengan cara klik kanan → **New Folder**:
+   - **`Components`** *(untuk `BPAC_MainMenu`)*
+   - **`UI`** *(untuk `WBP_MainMenu`)*
+   - **`Textures`** *(untuk gambar `SusuWaifu_Item_ICON512`)*
+   - **`Demo`** *(opsional: untuk Character uji jika memakai proyek kosong)*
 
-✅ **KERJAKAN** setiap kali membuka `WBP_MainMenu` di tab **Designer**:
-1. Di pojok kanan atas viewport Designer, klik dropdown **Screen Size** (default biasanya *Fill Screen*) → pilih **`1920x1080 (16:9)`** (*Desktop → 1920×1080*).
-2. Di toolbar atas Designer, aktifkan tombol **Grid Snapping** (ikon grid) dan atur nilai **Grid Size** menjadi **`40`** (sama persis dengan `Spacing: 40 px` di Affinity!).
-3. Untuk presisi **0 piksel meleset**, selalu verifikasi/ketik angka **Position X, Position Y, Size X, Size Y** di panel **Details → Slot (Canvas Panel Slot)** mengikuti tabel koordinat di bawah ini.
-
----
-
-### 5.2 Struktur Folder Aset (Self-Contained)
-
-✅ **KERJAKAN:** Buat struktur folder berikut di **Content Browser**:
-
+🔍 **CEK:** Struktur foldermu sekarang persis seperti ini:
 ```
 Content/Systems/MainMenu_Soulslike/
 ├── Components/
-│   └── BPAC_MainMenu            (Actor Component — trigger tombol Z & buka/tutup HUD)
-├── UI/
-│   └── WBP_MainMenu             (Widget Blueprint — seluruh layout Main Menu)
+├── Demo/
 ├── Textures/
-│   └── T_SusuWaifu_Item_ICON512 (import dari SusuWaifu_Item_ICON512.png)
-└── Demo/                        (OPSIONAL: Character kosong khusus uji di proyek kosong)
+└── UI/
 ```
-
 ℹ️ **INFO:** Jangan menaruh aset apa pun di luar `Content/Systems/MainMenu_Soulslike/` agar nanti mudah di-copy ke proyek utama FIKIFOW.
 
 ---
 
-### 5.3 Import Item Percobaan
+### LANGKAH 4 : Import gambar percobaan `SusuWaifu_Item_ICON512.png`
+✅ **KERJAKAN:**
+1. Masuk ke folder **`Textures`**.
+2. Drag file **`SusuWaifu_Item_ICON512.png`** dari Windows Explorer langsung ke dalam area Content Browser.
+3. Ubah namanya menjadi **`T_SusuWaifu_Item_ICON512`** (klik kanan → **Rename**).
+4. Klik dua kali **`T_SusuWaifu_Item_ICON512`** → di panel **Details** sebelah kanan:
+   - **Texture Group** → ubah ke **`UI`**
+   - **Compression Settings** → ubah ke **`UserInterface2D (RGBA)`**
+5. Klik **Save** (ikon disket di kiri atas) lalu tutup tab tekstur.
+
+---
+
+### LANGKAH 5 : Buat `WBP_MainMenu` dan aktifkan Grid `40 px` (seperti Affinity)
+ℹ️ **INFO:** Di Affinity, FIKIFOW memakai Canvas `1920 × 1080` dengan `Grid Spacing = 40 px`. Unreal Engine 5.9 punya fitur yang sama di **UMG Designer** agar posisimu presisi.
 
 ✅ **KERJAKAN:**
-1. Drag file `SusuWaifu_Item_ICON512.png` ke `Content/Systems/MainMenu_Soulslike/Textures/`.
-2. Ubah namanya menjadi **`T_SusuWaifu_Item_ICON512`**.
-3. Klik dua kali teksturnya → pastikan **Texture Group** = **`UI`**, **Compression Settings** = **`UserInterface2D (RGBA)`**, lalu **Save**.
+1. Masuk ke folder **`UI`**.
+2. Klik kanan di area kosong → **User Interface → Widget Blueprint**.
+3. Pada jendela *Pick Parent Class*, klik **User Widget**.
+4. Beri nama **`WBP_MainMenu`** lalu tekan **Enter**, kemudian klik dua kali untuk membukanya.
+5. Di tab **Designer** (pojok kanan atas viewport), klik dropdown **Screen Size** → pilih **`1920x1080 (16:9)`** (*Desktop → 1920×1080*).
+6. Di toolbar atas viewport Designer, aktifkan tombol **Grid Snapping** (ikon kotak grid) dan ubah angka **Grid Size** menjadi **`40`**.
+7. Di panel **Hierarchy** (kiri), seret **`Canvas Panel`** dari panel **Palette** ke dalam `WBP_MainMenu` → klik kanan → **Rename** menjadi **`Root_Canvas`**.
+
+🔍 **CEK:** Layar kerja Designer sekarang berukuran `1920 × 1080` dengan grid snap `40 px` dan `Root_Canvas` sebagai root.
 
 ---
 
-### 5.4 Hirarki & Koordinat Eksak `WBP_MainMenu` (Hasil Ekstraksi `Main_Menu_ALL.psd`)
+### LANGKAH 6 : Pasang Background, Frame Navbar, dan Widget Switcher
+✅ **KERJAKAN:** Di panel **Palette**, seret 3 widget berikut ke dalam **`Root_Canvas`** secara berurutan (dari atas ke bawah). Untuk setiap widget, pastikan di panel **Details → Slot (Canvas Panel Slot)** Anchor = **Top Left `(0, 0)`**, Alignment = **`(0, 0)`**, lalu ketik angka **Position X, Position Y, Size X, Size Y** berikut:
 
-ℹ️ **INFO — Aturan Penamaan Unik Unreal Engine:**
-Di Affinity/PSD, beberapa layer bisa tidak bernama atau punya nama yang sama (seperti 20 kotak grid). Di Unreal Engine UMG, **setiap widget wajib punya nama unik**. Oleh karena itu, nama asli dari PSD dipertahankan persis, dan layer duplikat/tanpa nama diberi akhiran angka berurutan (`1`, `2`, `3`, ...).
-
-✅ **KERJAKAN:** Buat **Widget Blueprint** baru → parent **`User Widget`** → nama **`WBP_MainMenu`**.
-Pasang **Root** berupa **`Canvas Panel`** bernama `Root_Canvas`, lalu susun widget sesuai urutan & koordinat **persis** berikut (Anchor = **Top Left `(0, 0)`**, Alignment = **`(0, 0)`** untuk semua panel utama):
-
-#### A. Frame & Background Utama (Canvas `1920 × 1080`)
-
-| Urutan (bawah→atas) | Nama Widget (UMG) | Tipe Widget | X | Y | W | H | Warna Referensi |
+| Urutan | Nama Widget | Tipe Widget | Position X | Position Y | Size X (W) | Size Y (H) | Warna |
 |---|---|---|---|---|---|---|---|
-| 1 | `Background` | `Image` / `Border` | `0` | `0` | `1920` | `1080` | Hitam `#000000` (atau semi-transparan di PIE) |
-| 2 | `Inventory_NavbarTablet_BOX` | `Border` | `80` | `80` | `1760` | `920` | Merah `#FF0000` (frame navbar atas) |
-| 3 | `MainMenu_Switcher` | `Widget Switcher` | `80` | `160` | `1760` | `840` | *(menampung `TAB1_Inventory`, `TAB2_Equipment`, `TAB3_PlayerStats`)* |
-
-#### B. Navbar Atas — Tombol `I`, `II`, `III` (Animated Expand)
-
-> ℹ️ **INFO:** Bungkus setiap tombol dengan **`Size Box`** di dalam **`Horizontal Box`** (`Navbar_HorizontalBox`, X=`80`, Y=`80`, W=`1760`, H=`80`). Dengan `Horizontal Box`, ketika `TAB2_BTN` melebar jadi `160`, **`TAB3_BTN` otomatis bergeser ke kanan** dengan rapi tanpa overlap!
-
-| Tab Index | Wrapper `Size Box` | Button | Teks Sementara (`⛔` nanti diganti icon custom) | Lebar Aktif | Lebar Tidak Aktif | Tinggi |
-|---|---|---|---|---|---|---|
-| `0` | `TAB1_BTN_SizeBox` | `TAB1_BTN` | `Inventory_BTN_ICON` = `"I"` | **`160`** | **`80`** | **`80`** |
-| `1` | `TAB2_BTN_SizeBox` | `TAB2_BTN` | `Equipment_BTN_ICON` = `"II"` | **`160`** | **`80`** | **`80`** |
-| `2` | `TAB3_BTN_SizeBox` | `TAB3_BTN` | `PlayerStats_BTN_ICON` = `"III"` | **`160`** | **`80`** | **`80`** |
-
-*(Posisi awal di PSD saat Tab 1 aktif: `Inventory_BTN_BOX` X=80 Y=80 W=160 H=80; `Equipment_BTN_BOX` X=240 Y=80 W=80 H=80; `PlayerStats_BTN_BOX` X=320 Y=80 W=80 H=80.)*
-
-- Warna tombol aktif (seperti Tab `I` di screenshot): **Putih `#FFFFFF`**, teks `#000000`.
-- Warna tombol tidak aktif (`II`, `III`): **Abu-abu terang `#B0B0B0`**, teks `#000000`.
-- ✅ **CEK:** Centang **Is Variable** pada `TAB1_BTN_SizeBox`, `TAB2_BTN_SizeBox`, `TAB3_BTN_SizeBox`, `TAB1_BTN`, `TAB2_BTN`, `TAB3_BTN`, dan `MainMenu_Switcher`.
-
-#### C. Isi Tab 0 — `TAB1_Inventory` (Canvas Panel di dalam `MainMenu_Switcher`, lokal `0, 0`, ukuran `1760 × 840`)
-
-> ℹ️ **INFO:** Karena `TAB1_Inventory` berada di dalam `MainMenu_Switcher` yang dimulai di `(80, 160)`, maka **koordinat lokal** = koordinat PSD dikurangi `(80, 160)`. Kedua versi dicantumkan di bawah agar tidak bingung!
-
-| Nama Widget (UMG) | Tipe Widget | PSD (X, Y) | Lokal (X, Y) | W | H | Warna Referensi |
-|---|---|---|---|---|---|---|
-| `Inventory_Content_BOX` | `Border` | `(80, 160)` | `(0, 0)` | `1760` | `840` | Merah marun gelap `#800000` |
-| `Inventory_ItemAbouts_BOX` | `Border` | `(1200, 200)` | `(1120, 40)` | `600` | `760` | Putih `#FFFFFF` |
-| `Inventory_ItemDesc_BOX` | `Border` | `(1200, 480)` | `(1120, 320)` | `600` | `480` | Hijau terang `#00FF00` |
-| `Inventory_Viewport_BOX` | `Border` | `(1520, 200)` | `(1440, 40)` | `280` | `280` | Cyan `#00FFFF` |
-| `Item_SusuWaifu_InViewport` | `Image` | `(1520, 200)` | `(1440, 40)` | `280` | `280` | Tekstur `T_SusuWaifu_Item_ICON512` (Is Variable ✅) |
-| `ItemName_Label_TXT` | `Text` | `(1214, 214)` | `(1134, 54)` | `186` | `27` | `"Item Name :"` |
-| `ItemName_Value_TXT` | `Text` | `(1215, 253)` | `(1135, 93)` | `173` | `27` | `"Susu Waifu"` (Is Variable ✅) |
-| `ItemDesc_Label_TXT` | `Text` | `(1214, 493)` | `(1134, 333)` | `273` | `36` | `"Item Description :"` |
-| `ItemDesc_Value_TXT` | `Text` | `(1215, 534)` | `(1135, 374)` | `518` | `35` | `"Susu Waifu adalah air penyembuh"` (Is Variable ✅, Auto Wrap Text ✅) |
-| `Inventory_ItemDesc_Scroll1` | `Border` (track) | `(1774, 490)` | `(1694, 330)` | `12` | `460` | Track scrollbar deskripsi (bisa diganti `Scroll Box` asli) |
-| `Inventory_ItemDesc_Scroll2` | `Border` (thumb) | `(1775, 493)` | `(1695, 333)` | `10` | `43` | Thumb scrollbar deskripsi |
-| `Inventory_GridCell_Scroll1` | `Border` (track) | `(1120, 200)` | `(1040, 40)` | `40` | `760` | Track scrollbar grid (bisa diganti `Scroll Box` asli) |
-| `Inventory_GridCell_Scroll2` | `Border` (thumb) | `(1125, 205)` | `(1045, 45)` | `30` | `70` | Thumb scrollbar grid |
-
-#### D. 20 Kotak `Inventory_GridCell` (5 Kolom × 4 Baris, `160 × 160`, Spacing `40 px`)
-
-Gunakan penamaan unik **`GridCell1`** sampai **`GridCell20`** (kiri→kanan, atas→bawah) di dalam folder/panel `Inventory_GridCell`:
-
-| Baris | Kolom 1 (PSD X=`120` / Lokal X=`40`) | Kolom 2 (`320` / `240`) | Kolom 3 (`520` / `440`) | Kolom 4 (`720` / `640`) | Kolom 5 (`920` / `840`) |
-|---|---|---|---|---|---|
-| Baris 1 (PSD Y=`200` / Lokal Y=`40`) | `GridCell1` *(isi `Item_SusuWaifu_InCell`)* | `GridCell2` | `GridCell3` | `GridCell4` | `GridCell5` |
-| Baris 2 (PSD Y=`400` / Lokal Y=`240`) | `GridCell6` | `GridCell7` | `GridCell8` | `GridCell9` | `GridCell10` |
-| Baris 3 (PSD Y=`600` / Lokal Y=`440`) | `GridCell11` | `GridCell12` | `GridCell13` | `GridCell14` | `GridCell15` |
-| Baris 4 (PSD Y=`800` / Lokal Y=`640`) | `GridCell16` | `GridCell17` | `GridCell18` | `GridCell19` | `GridCell20` |
-
-- Ukuran setiap `GridCell1`–`GridCell20`: **`160 × 160`**, warna abu-abu `#B0B0B0`.
-- Di dalam `GridCell1`, taruh **`Button`** bernama `Item_SusuWaifu_BTN` yang berisi **`Image`** bernama **`Item_SusuWaifu_InCell`** (ukuran **`160 × 160`**, tekstur **`T_SusuWaifu_Item_ICON512`**).
-- *Tips rapi:* kamu juga bisa memakai **`Uniform Grid Panel`** dengan **Slot Padding = `(20, 20, 20, 20)`** — tapi memakai koordinat `Canvas Panel` di atas lebih cocok jika ingin 100% mengikuti snap grid Affinity.
-
-#### E. Isi Tab 1 & Tab 2 (Placeholder Milestone 1)
-
-- **`TAB2_Equipment`** (index `1` di `MainMenu_Switcher`): `Canvas Panel` kosong dengan satu `Border` warna gelap dan teks sementara `"TAB 2 — EQUIPMENT (Milestone berikutnya)"`.
-- **`TAB3_PlayerStats`** (index `2` di `MainMenu_Switcher`): `Canvas Panel` kosong dengan satu `Border` warna gelap dan teks sementara `"TAB 3 — PLAYER STATS (Milestone berikutnya)"`.
+| 1 | `Background` | `Image` | `0` | `0` | `1920` | `1080` | Hitam `#000000` |
+| 2 | `Inventory_NavbarTablet_BOX` | `Border` | `80` | `80` | `1760` | `920` | Merah `#FF0000` |
+| 3 | `MainMenu_Switcher` | `Widget Switcher` | `80` | `160` | `1760` | `840` | *(centang **Is Variable** ✅)* |
 
 ---
 
-### 5.5 Variabel & Graph `WBP_MainMenu`
+### LANGKAH 7 : Buat Navbar Atas (`I`, `II`, `III`) yang bisa Expand
+ℹ️ **INFO:** Kita membungkus setiap tombol dengan **`Size Box`** di dalam **`Horizontal Box`**. Jadi saat `TAB2_BTN` melebar menjadi `160`, **`TAB3_BTN` otomatis bergeser ke kanan** tanpa menumpuk!
 
-✅ **KERJAKAN:** Di tab **Graph** `WBP_MainMenu`, buat variabel berikut:
+✅ **KERJAKAN:**
+1. Seret **`Horizontal Box`** ke dalam **`Root_Canvas`** → rename menjadi **`Navbar_HorizontalBox`**.
+   - Atur **Position X = `80`**, **Position Y = `80`**, **Size X = `1760`**, **Size Y = `80`**.
+2. Ke dalam **`Navbar_HorizontalBox`**, masukkan **3 `Size Box`** berurutan:
+   - **`TAB1_BTN_SizeBox`** → centang **Is Variable** ✅ → **Width Override = `160`**, **Height Override = `80`**.
+   - **`TAB2_BTN_SizeBox`** → centang **Is Variable** ✅ → **Width Override = `80`**, **Height Override = `80`**.
+   - **`TAB3_BTN_SizeBox`** → centang **Is Variable** ✅ → **Width Override = `80`**, **Height Override = `80`**.
+3. Ke dalam masing-masing `Size Box`, masukkan **`Button`** lalu di dalam `Button` masukkan **`Text`**:
+   - Di `TAB1_BTN_SizeBox`: Button **`TAB1_BTN`** (Is Variable ✅, warna `#FFFFFF`) → Text **`Inventory_BTN_ICON`** (isi teks **`"I"`**, warna hitam `#000000`).
+   - Di `TAB2_BTN_SizeBox`: Button **`TAB2_BTN`** (Is Variable ✅, warna `#B0B0B0`) → Text **`Equipment_BTN_ICON`** (isi teks **`"II"`**, warna hitam `#000000`).
+   - Di `TAB3_BTN_SizeBox`: Button **`TAB3_BTN`** (Is Variable ✅, warna `#B0B0B0`) → Text **`PlayerStats_BTN_ICON`** (isi teks **`"III"`**, warna hitam `#000000`).
+
+*(⛔ **JANGAN DULU:** Nanti di milestone berikutnya, teks `"I"`, `"II"`, `"III"` akan diganti icon image custom.)*
+
+---
+
+### LANGKAH 8 : Desain Isi Tab 1 (`TAB1_Inventory`)
+✅ **KERJAKAN:**
+1. Seret **`Canvas Panel`** ke dalam **`MainMenu_Switcher`** → rename menjadi **`TAB1_Inventory`**.
+2. Di dalam **`TAB1_Inventory`**, masukkan widget berikut (semua Anchor = Top Left `(0, 0)`, Alignment = `(0, 0)`):
+
+| Nama Widget | Tipe Widget | Lokal X | Lokal Y | Size X (W) | Size Y (H) | Keterangan |
+|---|---|---|---|---|---|---|
+| `Inventory_Content_BOX` | `Border` | `0` | `0` | `1760` | `840` | Warna `#800000` (marun gelap) |
+| `Inventory_ItemAbouts_BOX` | `Border` | `1120` | `40` | `600` | `760` | Warna `#FFFFFF` (putih) |
+| `Inventory_ItemDesc_BOX` | `Border` | `1120` | `320` | `600` | `480` | Warna `#00FF00` (hijau terang) |
+| `Inventory_Viewport_BOX` | `Border` | `1440` | `40` | `280` | `280` | Warna `#00FFFF` (cyan) |
+| `Item_SusuWaifu_InViewport` | `Image` | `1440` | `40` | `280` | `280` | Brush = `T_SusuWaifu_Item_ICON512`, **Is Variable** ✅ |
+| `ItemName_Label_TXT` | `Text` | `1134` | `54` | `186` | `27` | Teks: `"Item Name :"` |
+| `ItemName_Value_TXT` | `Text` | `1135` | `93` | `173` | `27` | Teks: `"Susu Waifu"`, **Is Variable** ✅ |
+| `ItemDesc_Label_TXT` | `Text` | `1134` | `333` | `273` | `36` | Teks: `"Item Description :"` |
+| `ItemDesc_Value_TXT` | `Text` | `1135` | `374` | `518` | `35` | Teks: `"Susu Waifu adalah air penyembuh"`, **Is Variable** ✅, **Auto Wrap Text** ✅ |
+| `Inventory_ItemDesc_Scroll1` | `Border` | `1694` | `330` | `12` | `460` | Track scrollbar deskripsi |
+| `Inventory_ItemDesc_Scroll2` | `Border` | `1695` | `333` | `10` | `43` | Thumb scrollbar deskripsi |
+| `Inventory_GridCell_Scroll1` | `Border` | `1040` | `40` | `40` | `760` | Track scrollbar grid |
+| `Inventory_GridCell_Scroll2` | `Border` | `1045` | `45` | `30` | `70` | Thumb scrollbar grid |
+
+3. **Buat 20 Kotak Grid (`GridCell1` sampai `GridCell20`):**
+   - Setiap kotak bertipe **`Border`**, ukuran **`160 × 160`**, warna abu-abu `#B0B0B0`.
+   - Karena UMG melarang nama yang sama, beri nama **`GridCell1`** sampai **`GridCell20`** (kiri→kanan, atas→bawah) dengan posisi lokal:
+
+| Baris | Kolom 1 (`X=40`) | Kolom 2 (`X=240`) | Kolom 3 (`X=440`) | Kolom 4 (`X=640`) | Kolom 5 (`X=840`) |
+|---|---|---|---|---|---|
+| Baris 1 (`Y=40`) | `GridCell1` *(isi Susu Waifu)* | `GridCell2` | `GridCell3` | `GridCell4` | `GridCell5` |
+| Baris 2 (`Y=240`) | `GridCell6` | `GridCell7` | `GridCell8` | `GridCell9` | `GridCell10` |
+| Baris 3 (`Y=440`) | `GridCell11` | `GridCell12` | `GridCell13` | `GridCell14` | `GridCell15` |
+| Baris 4 (`Y=640`) | `GridCell16` | `GridCell17` | `GridCell18` | `GridCell19` | `GridCell20` |
+
+4. **Isi `GridCell1` dengan Item Percobaan:**
+   - Di dalam `GridCell1`, seret **`Button`** → rename **`Item_SusuWaifu_BTN`** (Is Variable ✅).
+   - Di dalam `Item_SusuWaifu_BTN`, seret **`Image`** → rename **`Item_SusuWaifu_InCell`** → set Brush Image ke **`T_SusuWaifu_Item_ICON512`**.
+
+---
+
+### LANGKAH 9 : Buat Placeholder Tab 2 & Tab 3
+✅ **KERJAKAN:**
+1. Seret **`Canvas Panel`** ke dalam **`MainMenu_Switcher`** → rename **`TAB2_Equipment`**. Tambahkan satu `Text` bertuliskan `"TAB 2 — EQUIPMENT (Milestone berikutnya)"`.
+2. Seret **`Canvas Panel`** ke dalam **`MainMenu_Switcher`** → rename **`TAB3_PlayerStats`**. Tambahkan satu `Text` bertuliskan `"TAB 3 — PLAYER STATS (Milestone berikutnya)"`.
+
+🔍 **CEK:** Di dalam `MainMenu_Switcher` sekarang ada 3 anak berurutan: `TAB1_Inventory` (index 0), `TAB2_Equipment` (index 1), `TAB3_PlayerStats` (index 2).
+
+---
+
+### LANGKAH 10 : Buat Variabel & Logika Graph di `WBP_MainMenu`
+✅ **KERJAKAN:** Pindah ke tab **Graph** (pojok kanan atas `WBP_MainMenu`), lalu buat variabel berikut di panel **My Blueprint → Variables (+)**:
 
 | Nama Variabel | Tipe | Default | Fungsi |
 |---|---|---|---|
@@ -257,47 +276,45 @@ Gunakan penamaan unik **`GridCell1`** sampai **`GridCell20`** (kiri→kanan, ata
 | `CurrentWidth_Tab3` | Float | `80.0` | Lebar animasi saat ini Tab 3 |
 | `NavbarAnimTimer` | Timer Handle | — | Handle timer `TickNavbarAnim` |
 
-1. Buat fungsi **`SelectTab`** (Input: `NewIndex` Integer) sesuai alur **Bagian 3.2**.
-   - Panggil `MainMenu_Switcher → Set Active Widget Index (NewIndex)`.
-   - Gunakan `Select` node untuk mengatur `TargetWidth_Tab1/2/3` (`160.0` jika cocok dengan `NewIndex`, else `80.0`).
-   - Mulai timer **`Set Timer by Function Name`** (`Function Name = "TickNavbarAnim"`, `Time = 0.02`, `Looping = true`), simpan return value ke **`NavbarAnimTimer`**.
-2. Buat fungsi **`TickNavbarAnim`** sesuai alur **Bagian 3.2**:
-   - Gunakan **`FInterp To`** (`Delta Time = 0.02`, `Interp Speed = 14.0`).
-   - Terapkan dengan **`SizeBox → Set Width Override`**.
-   - Jika ketiga tab sudah `< 0.5` dari target, set tepat ke nilai target lalu panggil **`Clear and Invalidate Timer by Handle (NavbarAnimTimer)`**.
-3. Hubungkan **`On Clicked`** dari `TAB1_BTN` → `SelectTab(0)`, `TAB2_BTN` → `SelectTab(1)`, `TAB3_BTN` → `SelectTab(2)`.
-4. Hubungkan **`On Clicked`** dari `Item_SusuWaifu_BTN` → update `ItemName_Value_TXT`, `ItemDesc_Value_TXT`, dan `Item_SusuWaifu_InViewport → Set Brush from Texture (T_SusuWaifu_Item_ICON512)`.
-5. Di **`Event Construct`**, panggil `SelectTab(0)` agar saat menu pertama dibuka, Tab `I` langsung `160 × 80` dan Tab `II`/`III` langsung `80 × 80`.
+1. Buat **Function** baru bernama **`SelectTab`** (tambah Input `NewIndex` bertipe **Integer**) mengikuti alur **Bagian 3.2**:
+   - `MainMenu_Switcher` → **`Set Active Widget Index`** (`NewIndex`).
+   - Set `TargetWidth_Tab1/2/3` (`160.0` jika tab cocok dengan `NewIndex`, selain itu `80.0`).
+   - Panggil **`Set Timer by Function Name`** (`Function Name = "TickNavbarAnim"`, `Time = 0.02`, `Looping = true`) → simpan ke **`NavbarAnimTimer`**.
+2. Buat **Function** baru bernama **`TickNavbarAnim`** mengikuti alur **Bagian 3.2**:
+   - Hitung `CurrentWidth_Tab1/2/3` dengan **`FInterp To`** (`Delta Time = 0.02`, `Interp Speed = 14.0`).
+   - Panggil **`SizeBox → Set Width Override`** pada `TAB1_BTN_SizeBox`, `TAB2_BTN_SizeBox`, `TAB3_BTN_SizeBox`.
+   - Jika selisih ketiganya `< 0.5` dari target → set tepat ke target → panggil **`Clear and Invalidate Timer by Handle (NavbarAnimTimer)`**.
+3. Di **Event Graph**:
+   - **`Event Construct`** → panggil **`SelectTab(0)`**.
+   - **`On Clicked (TAB1_BTN)`** → **`SelectTab(0)`**; **`On Clicked (TAB2_BTN)`** → **`SelectTab(1)`**; **`On Clicked (TAB3_BTN)`** → **`SelectTab(2)`**.
+   - **`On Clicked (Item_SusuWaifu_BTN)`** → set teks `ItemName_Value_TXT = "Susu Waifu"`, `ItemDesc_Value_TXT = "Susu Waifu adalah air penyembuh"`, dan `Item_SusuWaifu_InViewport → Set Brush from Texture (T_SusuWaifu_Item_ICON512)`.
+4. Klik **Compile** dan **Save**.
 
 ---
 
-### 5.6 Komponen `BPAC_MainMenu` (Self-Contained Trigger Tombol `Z`)
-
+### LANGKAH 11 : Buat Komponen `BPAC_MainMenu` (Trigger Tombol `Z`)
 ✅ **KERJAKAN:**
-1. Di `Content/Systems/MainMenu_Soulslike/Components/`, buat **Blueprint Class → Actor Component** bernama **`BPAC_MainMenu`**.
-2. Buat variabel:
-   - `MainMenuRef` (`WBP_MainMenu` Object Reference)
-   - `bIsMenuOpen` (`Boolean`, default `false`)
-3. Di **`Event BeginPlay`**:
+1. Masuk ke folder `Content/Systems/MainMenu_Soulslike/Components/`.
+2. Klik kanan → **Blueprint Class** → pilih **Actor Component** → beri nama **`BPAC_MainMenu`** → buka.
+3. Buat 2 variabel:
+   - **`MainMenuRef`** (`WBP_MainMenu` Object Reference)
+   - **`bIsMenuOpen`** (`Boolean`, default `false`)
+4. Di **`Event BeginPlay`**:
    - `Get Owner` → `Cast To Pawn` → cek **`Is Locally Controlled`**.
-   - `Get Controller` → `Cast To PlayerController` → panggil **`Enable Input`** pada `Get Owner` agar komponen bisa menerima event keyboard secara mandiri.
-4. Tambahkan node keyboard langsung **`Input → Keyboard Events → Z`** (**tanpa IMC / Enhanced Input**):
-   - Hubungkan pin **`Pressed`** sesuai alur **Bagian 3.1**:
-     - Buka menu: `Create Widget (WBP_MainMenu)` (jika belum valid) → `Add to Viewport` → **`Set Input Mode Game And UI`** → **`Set Show Mouse Cursor = true`**.
-     - Tutup menu: `Remove from Parent` → **`Set Input Mode Game Only`** → **`Set Show Mouse Cursor = false`**.
-5. **Compile & Save** kedua aset (`WBP_MainMenu` dan `BPAC_MainMenu`).
+   - `Get Controller` → `Cast To PlayerController` → panggil **`Enable Input`** pada `Get Owner` agar komponen bisa menerima tombol keyboard secara mandiri.
+5. Klik kanan di **Event Graph** → cari **`Input → Keyboard Events → Z`** (**jangan** pakai IMC/Enhanced Input) → hubungkan pin **`Pressed`** sesuai alur **Bagian 3.1**:
+   - Jika `bIsMenuOpen == false`: `Create Widget (WBP_MainMenu)` (bila belum valid) → `Add to Viewport` → **`Set Input Mode Game And UI`** → **`Set Show Mouse Cursor = true`** → `Set bIsMenuOpen = true`.
+   - Jika `bIsMenuOpen == true`: `MainMenuRef → Remove from Parent` → **`Set Input Mode Game Only`** → **`Set Show Mouse Cursor = false`** → `Set bIsMenuOpen = false`.
+6. Klik **Compile** dan **Save**.
 
 ---
 
-### 5.7 Cara Uji di Proyek Kosong
-
+### LANGKAH 12 : Pasang ke Character & Uji Play
 ✅ **KERJAKAN:**
-1. Pasang komponen **`BPAC_MainMenu`** ke Character uji di proyekmu (mis. `BP_ThirdPersonCharacter` atau Character kosong di `Demo/`).
-2. Klik **Play** (`1280 × 720` atau `1920 × 1080`).
-3. Tekan **`Z`** → Main Menu muncul, mouse terlihat.
-4. Klik tab **`II`**, lalu **`III`**, lalu **`I`** → perhatikan animasi tombol aktif melebar ke `160 × 80` dan tombol lain menyusut ke `80 × 80`.
-5. Klik gambar **Susu Waifu** di `GridCell1` → cek nama, deskripsi, dan gambar viewport di kanan berubah sesuai.
-6. Tekan **`Z`** lagi → Main Menu tertutup, kamera kembali normal.
+1. Buka Character uji di proyekmu (mis. `BP_ThirdPersonCharacter` atau Character kosong di `Demo/`).
+2. Di panel **Components** (kiri atas) → klik **+ Add** → ketik **`BPAC_MainMenu`** → pilih.
+3. Klik **Compile** dan **Save**.
+4. Klik **Play** → tekan **`Z`** → coba klik **`II`**, **`III`**, **`I`**, lalu klik gambar **Susu Waifu** di `GridCell1`, dan tekan **`Z`** lagi untuk menutup menu.
 
 ---
 
