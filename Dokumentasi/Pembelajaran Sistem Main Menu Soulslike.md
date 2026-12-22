@@ -34,12 +34,12 @@ Pada **Milestone 1**, kita membangun **Main Menu bergaya Souls-like** yang berdi
    - Tab yang **tidak aktif** menyusut menjadi **`80 × 80`** (kotak 1:1).
    - Menekan `II` membuat `I` menyusut jadi `80 × 80` dan `II` melebar jadi `160 × 80`, begitu seterusnya.
 4. Di tab **`I` (Inventory)** terdapat grid **5 kolom × 4 baris (20 kotak)** ukuran `160 × 160` dengan jarak antar kotak `40 px`.
-5. Item percobaan **`SusuWaifu_Item_ICON512.png`** berada di kotak pertama (`GridCell1`). Saat diklik, panel kanan menampilkan:
-   - **Item Name:** `Susu Waifu`
-   - **Item Description:** `Susu Waifu adalah air penyembuh`
-   - **Viewport Icon:** gambar `Susu Waifu` ukuran `280 × 280`.
-6. **Simulasi & Debug Cepat (Tombol `X`):** tekan **`X`** di keyboard untuk mensimulasikan pengambilan item:
-   - Item `Susu Waifu` ditambahkan/dimunculkan ke `GridCell1` di Inventory.
+5. Di tab **`I` (Inventory)** terdapat grid **5 kolom × 4 baris (20 kotak)** ukuran `160 × 160` dengan jarak antar kotak `40 px`, **sudah mendukung `Scroll Box` asli** (jika item > 20 atau deskripsi panjang, langsung bisa di-scroll).
+6. **Konfigurasi Item (Stackable vs Eksklusif) di `BPAC_MainMenu → Details → Inventory Settings`:**
+   - **`bDebugItemStackable = true` (Stackable):** spam tombol `X` menambah jumlah (`Quantity`) di **1 cell yang sama** sampai batas `DefaultMaxStack` (`50`), tidak memenuhi 50 cell.
+   - **`bDebugItemStackable = false` (Eksklusif):** spam tombol `X` membuat **1 Cell Per Item** (mengisi cell berikutnya).
+7. **Simulasi & Debug Cepat (Tombol `X`):** tekan **`X`** di keyboard untuk mensimulasikan pengambilan `Susu Waifu`:
+   - Item ditambahkan ke Inventory sesuai aturan stack/eksklusif di atas.
    - Suara notifikasi diputar (`Play Sound 2D`).
    - Muncul widget notifikasi bertuliskan **`"Kamu mendapat kan Susu Waifu"`** dengan timing:
      - **Transisi IN:** `0.2` detik
@@ -259,11 +259,9 @@ Content/Systems/MainMenu_Soulslike/
 | `ItemName_Label_TXT` | `Text` | `1134` | `54` | `186` | `27` | Teks: `"Item Name :"` |
 | `ItemName_Value_TXT` | `Text` | `1135` | `93` | `173` | `27` | Teks: `"Susu Waifu"`, **Is Variable** ✅ |
 | `ItemDesc_Label_TXT` | `Text` | `1134` | `333` | `273` | `36` | Teks: `"Item Description :"` |
-| `ItemDesc_Value_TXT` | `Text` | `1135` | `374` | `518` | `35` | Teks: `"Susu Waifu adalah air penyembuh"`, **Is Variable** ✅, **Auto Wrap Text** ✅ |
-| `Inventory_ItemDesc_Scroll1` | `Border` | `1694` | `330` | `12` | `460` | Track scrollbar deskripsi |
-| `Inventory_ItemDesc_Scroll2` | `Border` | `1695` | `333` | `10` | `43` | Thumb scrollbar deskripsi |
-| `Inventory_GridCell_Scroll1` | `Border` | `1040` | `40` | `40` | `760` | Track scrollbar grid |
-| `Inventory_GridCell_Scroll2` | `Border` | `1045` | `45` | `30` | `70` | Thumb scrollbar grid |
+| `ItemDesc_Value_TXT` | `Text` | `1135` | `374` | `518` | `35` | Teks: `"Susu Waifu adalah air penyembuh"`, **Is Variable** ✅, **Auto Wrap Text** ✅ *(masukkan ke dalam **`Inventory_Desc_ScrollBox`**)* |
+| `Inventory_Desc_ScrollBox` | `Scroll Box` | `1135` | `374` | `580` | `400` | Membungkus `ItemDesc_Value_TXT` agar deskripsi panjang bisa di-scroll (gaya scrollbar di **Details → Style**) |
+| `Inventory_Grid_ScrollBox` | `Scroll Box` | `40` | `40` | `1120` | `760` | Membungkus `Inventory_Grid_UniformGrid` (5 kolom) agar jika item > 20 (> 4 baris) otomatis bisa di-scroll! |
 
 3. **Buat 20 Kotak Grid (`GridCell1` sampai `GridCell20`):**
    - Setiap kotak bertipe **`Border`**, ukuran **`160 × 160`**, warna abu-abu `#B0B0B0`.
@@ -374,9 +372,11 @@ Content/Systems/MainMenu_Soulslike/
 ### LANGKAH 13 : Tambahkan Simulasi & Debug Cepat Tombol `X` di `BPAC_MainMenu`
 ✅ **KERJAKAN:**
 1. Buka kembali **`BPAC_MainMenu`**.
-2. Tambahkan 3 variabel baru:
+2. Tambahkan variabel baru di `BPAC_MainMenu`:
    - **`NotifyWidgetRef`** (`WBP_ItemNotification` Object Reference)
-   - **`bHasSusuWaifu`** (`Boolean`, default `false`)
+   - **`InventorySlots`** (`Array` of `S_InventorySlot` — buat Struct `S_InventorySlot` di folder `Data/` berisi `ItemID` Name, `ItemName` Text, `Description` Text, `Icon` Texture2D, `bIsStackable` Boolean, `MaxStack` Integer, `Quantity` Integer)
+   - **`bDebugItemStackable`** (`Boolean`, default **`true`**, **Instance Editable** ✅, Category = **`Inventory Settings`**)
+   - **`DefaultMaxStack`** (`Integer`, default **`50`**, **Instance Editable** ✅, Category = **`Inventory Settings`**)
    - **`NotifySound`** (`Sound Base` Object Reference, **Instance Editable** ✅ — pilih suara dari Engine/Starter Content atau Sound Cue apa saja)
 3. Di **Event Graph**, klik kanan → cari **`Input → Keyboard Events → X`** (**tanpa** IMC/Enhanced Input).
 4. Dari pin **`Pressed`**:
@@ -447,3 +447,4 @@ Content/Systems/MainMenu_Soulslike/
 - 2026-12-22 — Membuat dokumentasi panduan **Milestone 1** sistem `MainMenu_Soulslike` untuk **LUPIN** (gaya `Pembelajaran Sistem Stat UI Bleeding_v2.md`). Koordinat, ukuran, dan penamaan layer diekstrak langsung dari `Main_Menu_ALL.psd` (`1920 × 1080`, grid `40 px`). Nama node UE 5.9 (`SetInputMode_GameAndUIEx`, `SetInputMode_GameOnly`, `bShowMouseCursor`, `WidgetSwitcher.SetActiveWidgetIndex`, `SizeBox.SetWidthOverride`, `Image.SetBrushFromTexture`, `FInterpTo`, `K2_SetTimer`) diverifikasi langsung via `unreal-mcp`.
 - 2026-12-22 (Revisi) — Menambahkan sistem simulasi & debug cepat tombol **`X`** (`WBP_ItemNotification` dengan transisi IN `0.2s`, HOLD `2.0s`, OUT `2.0s`, `GameplayStatics.PlaySound2D`, `FormatText`, dan `UnlockSusuWaifu` di `WBP_MainMenu`). Nama node diverifikasi via `unreal-mcp`.
 - 2026-12-22 (Revisi 2) — Memperjelas `LANGKAH 9` untuk showcase Tab 2 (`"INI menu untuk Equipment"`) dan Tab 3 (`"INI menu untuk Tab III (Showcase)"`) tepat di tengah panel (`Anchor Center (0.5, 0.5)`, `Alignment (0.5, 0.5)`).
+- 2026-12-22 (Revisi 3) — Menambahkan dukungan **`Scroll Box`** asli sejak awal untuk Grid Inventory (`Inventory_Grid_ScrollBox` saat item > 20 / > 4 baris) dan Deskripsi Item (`Inventory_Desc_ScrollBox`), serta konfigurasi item **Stackable vs Eksklusif (`bDebugItemStackable`, `DefaultMaxStack = 50`)** di kategori `Inventory Settings` pada `BPAC_MainMenu` menggunakan Struct `S_InventorySlot`.
