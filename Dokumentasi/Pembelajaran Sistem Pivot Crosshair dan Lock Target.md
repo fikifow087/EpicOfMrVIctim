@@ -159,6 +159,8 @@ Nanti saat musuh asli dibuat, musuh mengimplement interface yang sama. **Tidak a
 
 ### 3.1 Scan crosshair (timer 0,1 s)
 
+> ⚠️ Alur di bawah adalah **versi lama** (satu line trace lurus dari kamera). Sejak 2026-12-25 scan memakai **grid di dalam crosshair outline box** — lihat bagian 3.6.
+
 ```
 ScanCrosshair
   → Get Player Camera Manager
@@ -187,6 +189,8 @@ ClearCandidate
 
 ### 3.2 Tombol lock (input)
 
+> ℹ️ Sejak 2026-12-25 `ToggleLock` memanggil `ScanCrosshair` **dulu**, baru membaca `self.CandidateActor` (data segar, bukan hasil scan lama).
+
 ```
 IA_LockOn (Triggered)
   → Branch (Is Valid LockedTarget)
@@ -198,6 +202,8 @@ IA_LockOn (Triggered)
 ```
 
 ### 3.3 Update kamera saat lock (timer 0,05)
+
+> ℹ️ Sejak 2026-12-25 `TargetLoc` diambil dari `GetLockOnLocation` yang memilih pin `LockPoint` **terdekat ke tengah layar**, disimpan ke `LockedPinLocation`, lalu dipakai juga untuk menaruh **crosshair pin target** (lihat 3.6).
 
 ```
 UpdateLockCamera
@@ -219,6 +225,8 @@ UpdateLockCamera
 
 ### 3.4 Break lock
 
+> ℹ️ Sejak 2026-12-25 `BreakLock` juga memanggil `HidePinTarget` pada `Crosshair_UI_WB` dan mengembalikan warna bar + pin ke hitam `(0,0,0,1)`.
+
 ```
 BreakLock
   → Clear and Invalidate Timer (CameraTimer)
@@ -233,6 +241,59 @@ BreakLock
 - Timer kamera dinyalakan **setelah** target valid, dimatikan saat lepas: tidak ada biaya saat tidak lock.
 - Validasi **setiap** update kamera: target bisa keluar jangkauan atau hancur.
 - Crosshair di-update hanya saat kandidat berubah (bukan tiap scan) supaya widget tidak kerja berulang.
+
+---
+
+### 3.6 Crosshair outline box, casting, dan crosshair pin target (gaya Elden Ring, 2026-12-25)
+
+Titik crosshair di tengah diganti **kotak outline** (4 `Image` bar tipis 2 px di `Crosshair_UI_WB`: `CrosshairBox_Top_IMG`, `CrosshairBox_Bottom_IMG`, `CrosshairBox_Left_IMG`, `CrosshairBox_Right_IMG`, anchor 0,5/0,5). Ukuran kotak diatur fungsi widget `SetCrosshairBoxSize(Width, Height)` yang dipanggil dari `ReceiveBeginPlay` dengan nilai `CrosshairBoxWidth` / `CrosshairBoxHeight` (default **120 × 120**).
+
+```
+ScanCrosshair (timer 0,1 s)
+  → Baca ViewportSize + CrosshairBoxWidth/Height
+  → Grid N×N titik di dalam kotak, N = max(CrosshairBoxCastGridSize, 2)  (default 15)
+        titik tersebar merata dari tepi kiri-atas sampai tepi kanan-bawah kotak
+        (langkah = Width/(N-1) atau Height/(N-1), jadi seluruh area outline tercakup)
+  → Untuk tiap titik:
+        DeprojectScreenPositionToWorld(titik) → Start, arah → End = Start + arah × TraceDistance
+        LineTraceSingle (Visibility, ActorsToIgnore = [owner])
+        Hit hanya diterima jika:
+            komponen yang kena bertag "LockTrigger"
+            actor mengimplement LockOnTarget_B_I dan CanBeLockedOn = true
+        → Hit dianggap kandidat dengan skor:
+            jarak 2D proyeksi layar pin (GetLockOnLocation) ke TITIK TENGAH kotak
+            (VSize2D(ScreenPos - ViewportCenter))
+        → Simpan yang skor terkecil (pin terdekat ke pusat kotak)
+  → Jika ada kandidat: CandidateActor = aktor, CandidatePinLocation = pin
+    Jika tidak ada: ClearCandidate (CandidateActor = None)
+
+Debug outline box
+  → CrosshairBoxDebugDraw = true di komponen LockOn_B_AC (Instance Editable)
+  → ScanCrosshair → DrawCrosshairBoxDebug: 4 × DrawDebugLine merah (durasi 0,15 s)
+    pada jarak 300 dari kamera, di sudut kotak yang sama dengan UMG
+
+TestTarget_B_A.GetLockOnLocation
+  → Pilih komponen bertag "LockPoint" yang proyeksi layarnya PALING DEKAT ke tengah viewport
+    (bukan lagi skor Dot(delta, camForward)/distance)
+
+UpdateLockCamera (timer 0,05 s, hanya saat lock)
+  → GetLockOnLocation → LockedPinLocation (pin terdekat saat itu)
+  → RInterp To kamera ke pin → Set Control Rotation
+  → ProjectWorldToScreen(LockedPinLocation)
+  → Crosshair_UI_WB.SetPinTargetScreenPosition(ScreenPos, ViewportSize)
+        delta lokal = (ScreenPos - ViewportSize/2) / DPI scale (GetViewportScale)
+  → Widget menampilkan CrosshairPinTarget_IMG (dulu CrosshairDot_IMG, default Hidden)
+  → Jika pin off-screen / target lepas / jarak > MaxLockDistance → BreakLock → HidePinTarget
+```
+
+Catatan perilaku:
+
+- **Warna**: saat lock, keempat bar + pin target menjadi putih `(1,1,1,1)` lewat `SetCrosshairColor`; saat unlock kembali hitam `(0,0,0,1)`.
+- **Kamera saat lock** mengarah ke pin, sehingga pin target berada tepat di tengah crosshair outline box.
+- **Pin terdekat** yang dipilih saat lock mengikuti `GetLockOnLocation` (proyeksi layar), jadi antara `Box_CamToThisLockTarget` dan `Box_CamToThisLockTarget1` dipilih yang paling dekat ke pusat kotak.
+- **Density grid**: dengan `CrosshairBoxCastGridSize = 15` dan kotak 120 px, jarak antar titik ≈ 8,6 px; 15×15 = 225 line trace per scan (10 scan/detik). Untuk low-spec turunkan `CrosshairBoxCastGridSize` (mis. 5), atau perbesar nilainya bila kotak diperbesar.
+- **Cabang `else` pada loop**: cast memakai cast interface `:!pure true` agar kegagalan cast pada satu titik tidak menghentikan loop.
+- **Instance di level**: `TestTarget_B_A` di `Levels/Basic` memakai Pin `Box_CamToThisLockTarget` (z ≈ actor +12,6) dan `Box_CamToThisLockTarget1` (z ≈ actor +82,6), keduanya bertag `LockPoint`. Nama pin tidak diubah.
 
 ---
 
@@ -626,6 +687,13 @@ BreakLock
 - [x] Lock lepas saat target tidak valid / terlalu jauh.
 - [x] Tidak ada `Event Tick` (placeholder Tick di `LockOn_B_AC` sudah dihapus).
 - [x] Diuji di PIE 1280×720 tanpa error di Output Log — **sudah diuji 1 pemain**: trigger crosshair, Q lock, Q unlock berhasil; uji 2 pemain & LOS belum.
+- [x] Crosshair berupa kotak outline (4 bar 2 px) berukuran 120×120; ukuran bisa diatur lewat `CrosshairBoxWidth` / `CrosshairBoxHeight`.
+- [x] `ScanCrosshair` melakukan casting berdasarkan area outline box (grid N×N, `CrosshairBoxCastGridSize` = 15) dan memilih pin `LockPoint` terdekat ke titik tengah kotak.
+- [x] `GetLockOnLocation` `TestTarget_B_A` memilih pin `LockPoint` terdekat ke tengah layar (proyeksi layar).
+- [x] `CrosshairBoxDebugDraw` (Instance Editable di komponen `LockOn_B_AC`) menampilkan kotak debug merah; terlihat di HighResShot PIE.
+- [x] Crosshair pin target (`CrosshairPinTarget_IMG`) muncul di pin terdekat saat lock, tersembunyi saat unlock; posisi lokal & kompensasi DPI diverifikasi numerik di PIE (slot 502,25 / 153,15 untuk layar 1354×464, DPI 0,444).
+- [ ] Verifikasi visual UMG crosshair box + pin di layar PIE belum terlihat di tangkapan layar (HighResShot tidak memuat UMG; tab viewport PIE tidak aktif saat itu) — perlu dicek manual.
+- [ ] Uji ulang tombol Q asli setelah perubahan kotak/grid belum dilakukan (uji PIE memakai pemanggilan fungsi dari skrip).
 - [x] Dokumentasi diperbarui jika nilai/aset berubah.
 
 ---
@@ -646,6 +714,9 @@ BreakLock
 | 2026-12-22 | Perombakan `TestTarget_B_A`: trigger box `Query Only` + `Visibility Block` (Pawn Ignore) bertag `LockTrigger`, `Cube` Visibility Ignore, dua `Box_CamToThisLockTarget` bertag `LockPoint` (NoCollision). `ScanCrosshair` hanya menerima hit dari komponen bertag `LockTrigger`. `GetLockOnLocation` memilih `LockPoint` dengan skor `Dot(delta, camForward) / distance` terbaik (paling sejajar crosshair) dengan fallback `actor location + (0,0,100)`. Compile bersih dan disimpan. |
 | 2026-12-22 | Instance `TestTarget_B_A` di `Levels/Basic` di-set ulang (trigger `Query Only` + Visibility Block, Cube Visibility Ignore) karena instance lama masih memakai NoCollision/Block; level disimpan. Dokumentasi ditambah catatan bahwa instance tidak otomatis mengikuti template. |
 | 2026-12-22 | Diuji 1 pemain: crosshair → Q lock → Q unlock berhasil; DoD uji PIE diperbarui (uji 2 pemain & LOS masih terbuka). |
+| 2026-12-25 | Crosshair gaya Elden Ring di `Crosshair_UI_WB`: `CrosshairDot_IMG` → `CrosshairOutline_IMG` lalu dipecah jadi 4 bar outline (`CrosshairBox_Top_IMG`, `CrosshairBox_Bottom_IMG`, `CrosshairBox_Left_IMG`, `CrosshairBox_Right_IMG`, tebal 2 px) + pin target `CrosshairPinTarget_IMG` (default Hidden). Fungsi widget baru: `SetCrosshairBoxSize`, `SetPinTargetScreenPosition` (kompensasi DPI scale), `HidePinTarget`; `SetCrosshairColor` mencakup 4 bar + pin. |
+| 2026-12-25 | `LockOn_B_AC`: variabel baru `CrosshairBoxWidth`/`CrosshairBoxHeight` (default 120), `CrosshairBoxDebugDraw` (default false), `CrosshairBoxCastGridSize` (default 15), `CandidatePinLocation`, `LockedPinLocation`. `ScanCrosshair` ditulis ulang: grid N×N di dalam outline box, line trace Visibility per titik, hit hanya tag `LockTrigger`, kandidat = pin `GetLockOnLocation` terdekat ke pusat box (jarak 2D proyeksi layar). Tambah `DrawCrosshairBoxDebug` (4 garis merah) + `ScreenToWorldAtDistance`. `ToggleLock` memanggil `ScanCrosshair` lalu membaca `self.CandidateActor`. `UpdateLockCamera` menyimpan `LockedPinLocation` dan menampilkan pin target; `BreakLock` menyembunyikannya; `ReceiveBeginPlay` memanggil `SetCrosshairBoxSize` + `HidePinTarget`. |
+| 2026-12-25 | `TestTarget_B_A.GetLockOnLocation` diganti: memilih komponen bertag `LockPoint` yang proyeksi layarnya paling dekat ke tengah viewport. Compile bersih, aset disimpan. Diverifikasi di PIE via skrip: pemilihan pin bawah/atas berubah sesuai arah kamera, lock mengunci target, `LockedPinLocation` = pin, pin widget VISIBLE & berada di tengah setelah kamera konvergen, warna bar+pin putih saat lock / hitam saat unlock, pin Hidden saat unlock, ukuran & posisi 4 bar benar, DPI scaling pin cocok (502,25 / 153,15), kotak debug merah terlihat di HighResShot. Catatan: UMG crosshair box/pin tidak ikut ter-tangkut di HighResShot (perlu cek visual manual), dan uji tombol Q asli belum diulang. |
 
 ---
 
@@ -661,6 +732,10 @@ BreakLock
 | `TraceDistance` | Float | `1500` | Sejauh mana line trace crosshair mencari kandidat target. |
 | `TraceDistanceSphereDebugDraw` | Boolean | `true` | Menggambar bola debug radius **`TraceDistance`** berwarna **cyan** (jangkauan deteksi crosshair). |
 | `MaxLockDistanceSphereDebugDraw` | Boolean | `false` | Menggambar bola debug radius **`MaxLockDistance`** berwarna **oranye** (jangkauan lock sebelum lepas). |
+| `CrosshairBoxWidth` | Float | `120` | Lebar crosshair outline box (px layar) sekaligus lebar area casting. Dipakai `SetCrosshairBoxSize` di `BeginPlay`. |
+| `CrosshairBoxHeight` | Float | `120` | Tinggi crosshair outline box (px layar) sekaligus tinggi area casting. |
+| `CrosshairBoxDebugDraw` | Boolean | `false` | Menampilkan **debug outline box** (4 garis merah) di layar. Aktifkan di komponen `LockOn_B_AC` pada `MrVictim_BP_C` untuk mengecek area casting. |
+| `CrosshairBoxCastGridSize` | Integer | `15` | Banyak titik sampel per sumbu di dalam box (grid N×N). Minimum 2. Dengan kotak 120 px, 15 → jarak titik ≈ 8,6 px, 225 line trace per scan. |
 
 ### 9.2 Yang Dipindahkan ke Dalam `LockOn_B_AC`
 
