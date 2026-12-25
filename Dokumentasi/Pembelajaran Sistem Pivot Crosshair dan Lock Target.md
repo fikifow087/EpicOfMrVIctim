@@ -144,7 +144,7 @@ Nanti saat musuh asli dibuat, musuh mengimplement interface yang sama. **Tidak a
 | **Trace dari kamera** | Crosshair ada di tengah layar → pusatnya kamera | Trace dari badan karakter sering meleset saat kamera menengok |
 | **Interface `BPI_LockOnTarget`** | Lock-on tidak bergantung pada class musuh | Cast ke tiap class musuh → harus diubah setiap ada musuh baru |
 | **Timer scan 0,1 detik** | Project melarang `Event Tick`; 10×/detik cukup untuk crosshair | Tick: kerja tiap frame di tiap pawn (boros di i5-3470) |
-| **Timer kamera 0,05 detik + RInterp To** | Mengikuti aturan tanpa Tick; interpolasi membuat halus | Set rotasi langsung: kamera "patah-patah" |
+| **Event Tick komponen hanya saat lock + RInterp To (pengecualian disetujui pemilik proyek)** | Kamera + proyeksi pin harus ikut tiap frame agar pin tidak getar dan kamera kembali mulus ke pin yang dikunci; tick dimatikan di `BeginPlay`, `BreakLock`, dan saat target tidak valid | Timer 0,05 s: kamera maju per 50 ms → pin terlihat patah-patah; memanggil `GetLockOnLocation` tiap update → pin bisa pindah |
 | **RInterp To (Rotator)** | Interpolasi rotasi yang benar (menangani sudut), bukan Lerp biasa | Lerp pada Euler bisa berputar aneh saat melewati 180° |
 | **Find Look at Rotation** | Menghitung rotasi dari kamera ke target dengan satu node | Menghitung pitch/yaw sendiri pakai atan → rumit & mudah salah |
 | **Scan terus-menerus, lock hanya saat tombol** | Crosshair butuh feedback tiap saat; lock hanya saat diminta | Scan hanya saat tombol: highlight crosshair tertinggal |
@@ -197,48 +197,58 @@ IA_LockOn (Triggered)
       True  → BreakLock
       False → Branch (Is Valid CandidateActor)
                 True  → Set LockedTarget = CandidateActor
-                      → Set Timer (UpdateLockCamera, 0.05, looping)
+                      → Set LockedPinLocation = CandidatePinLocation   (pin dipatok di sini)
+                      → SetCrosshairColorIfValid(putih)
+                      → Set Component Tick Enabled (true)
+                      → UpdateLockCamera(0.0)                          (tampilkan pin langsung)
                 False → (tidak terjadi apa-apa)
 ```
 
-### 3.3 Update kamera saat lock (timer 0,05)
+> ℹ️ Sejak 2026-12-25 `LockedPinLocation` dipatok **sekali** saat lock (dari `CandidatePinLocation` hasil scan). Update kamera berikutnya tidak pernah mengambil pin lain dari target yang sama.
 
-> ℹ️ Sejak 2026-12-25 `TargetLoc` diambil dari `GetLockOnLocation` yang memilih pin `LockPoint` **terdekat ke tengah layar**, disimpan ke `LockedPinLocation`, lalu dipakai juga untuk menaruh **crosshair pin target** (lihat 3.6).
+### 3.3 Update kamera saat lock (Event Tick, hanya saat lock)
+
+> ℹ️ Sejak 2026-12-25 `UpdateLockCamera` **tidak lagi** memanggil `GetLockOnLocation`. Pin yang dikunci dipatok di `LockedPinLocation` saat lock (`ToggleLock`), lalu dipakai terus sampai lock lepas. Update berjalan per frame lewat `ReceiveTick` komponen yang hanya aktif saat lock (pengecualian `Event Tick` yang disetujui pemilik proyek; lihat 3.6 dan bagian 4).
 
 ```
-UpdateLockCamera
+ReceiveTick (DeltaSeconds)          ← hanya aktif saat lock
   → Branch (Is Valid LockedTarget)
-      False → BreakLock
-      True:
-        → TargetLoc = LockedTarget → GetLockOnLocation
-        → CamLoc    = Player Camera Manager → Get Camera Location
-        → DesiredRot = Find Look at Rotation (CamLoc, TargetLoc)
-        → CurrentRot = Player Controller → Get Control Rotation
-        → NewRot = RInterp To (CurrentRot, DesiredRot, 0.05, LockInterpSpeed)
-        → Player Controller → Set Control Rotation (NewRot)
+      False → Set Component Tick Enabled (false)
+      True  → UpdateLockCamera(DeltaSeconds)
 
-        → Jarak = Distance (CamLoc, TargetLoc)
-        → Branch (Jarak > MaxLockDistance e.g. 1800)
-            True → BreakLock
-            False → (Line of sight check opsional)
+UpdateLockCamera (DeltaSeconds)
+  → TargetLoc = LockedPinLocation    (pin yang dipatok saat lock)
+  → CamLoc    = Player Camera Manager → Get Camera Location
+  → DesiredRot = Find Look at Rotation (CamLoc, TargetLoc)
+  → CurrentRot = Player Controller → Get Control Rotation
+  → NewRot = RInterp To (CurrentRot, DesiredRot, DeltaSeconds, LockInterpSpeed)
+  → Player Controller → Set Control Rotation (NewRot)
+  → ProjectWorldToScreen(TargetLoc) → SetPinTargetScreenPosition / HidePinTarget
+
+  → Jarak = Distance (CamLoc, TargetLoc)
+  → Branch (Jarak > MaxLockDistance)
+      True → BreakLock
+      False → (Line of sight check opsional)
 ```
 
 ### 3.4 Break lock
 
-> ℹ️ Sejak 2026-12-25 `BreakLock` juga memanggil `HidePinTarget` pada `Crosshair_UI_WB` dan mengembalikan warna bar + pin ke hitam `(0,0,0,1)`.
+> ℹ️ Sejak 2026-12-25 `BreakLock` mematikan tick komponen (`Set Component Tick Enabled (false)`), mengosongkan `LockedTarget` dan `LockedPinLocation`, memanggil `HidePinTarget` pada `Crosshair_UI_WB`, dan mengembalikan warna bar + pin ke hitam `(0,0,0,1)`.
 
 ```
 BreakLock
-  → Clear and Invalidate Timer (CameraTimer)
-  → LockedTarget → SetFocused(false)
+  → Set Component Tick Enabled (false)
   → Set LockedTarget = None
-  → WBP_Crosshair → SetColor(putih)
+  → Set LockedPinLocation = (0, 0, 0)
+  → WBP_Crosshair → HidePinTarget
+  → CrosshairRef → SetCrosshairColor(hitam)
 ```
 
 ### 3.5 Urutan kenapa harus begitu
 
 - Scan **sebelum** lock: kandidat harus ada sebelum tombol berguna.
-- Timer kamera dinyalakan **setelah** target valid, dimatikan saat lepas: tidak ada biaya saat tidak lock.
+- Tick kamera dinyalakan **setelah** target valid, dimatikan saat lepas atau target tidak valid: tidak ada biaya saat tidak lock.
+- Pin dipatok sekali saat lock: kamera dan pin target tetap fokus ke titik yang sama walaupun mouse digeser; `GetLockOnLocation` hanya dipakai saat scan/`ToggleLock`.
 - Validasi **setiap** update kamera: target bisa keluar jangkauan atau hancur.
 - Crosshair di-update hanya saat kandidat berubah (bukan tiap scan) supaya widget tidak kerja berulang.
 
@@ -276,21 +286,30 @@ TestTarget_B_A.GetLockOnLocation
   → Pilih komponen bertag "LockPoint" yang proyeksi layarnya PALING DEKAT ke tengah viewport
     (bukan lagi skor Dot(delta, camForward)/distance)
 
-UpdateLockCamera (timer 0,05 s, hanya saat lock)
-  → GetLockOnLocation → LockedPinLocation (pin terdekat saat itu)
-  → RInterp To kamera ke pin → Set Control Rotation
+ReceiveTick (DeltaSeconds, hanya saat lock) → UpdateLockCamera(DeltaSeconds)
+  → TargetLoc = LockedPinLocation  (dipatok sekali di ToggleLock dari CandidatePinLocation;
+        TIDAK ada panggilan GetLockOnLocation lagi selama lock)
+  → RInterp To kamera ke pin dengan DeltaSeconds → Set Control Rotation
   → ProjectWorldToScreen(LockedPinLocation)
   → Crosshair_UI_WB.SetPinTargetScreenPosition(ScreenPos, ViewportSize)
         delta lokal = (ScreenPos - ViewportSize/2) / DPI scale (GetViewportScale)
   → Widget menampilkan CrosshairPinTarget_IMG (dulu CrosshairDot_IMG, default Hidden)
   → Jika pin off-screen / target lepas / jarak > MaxLockDistance → BreakLock → HidePinTarget
+
+Perbaikan 2026-12-25 (pin pindah & getar):
+  → Pin dipatok: sebelumnya GetLockOnLocation dipanggil tiap 0,05 s sehingga saat mouse
+        digeser, pin terdekat ke tengah layar bisa berganti (mis. pin bawah → pin atas)
+  → Kamera per frame: timer 0,05 s membuat kamera maju per 50 ms → pin terlihat getar.
+        Sekarang ReceiveTick komponen aktif hanya saat lock (SetComponentTickEnabled true di
+        ToggleLock; false di BreakLock, BeginPlay, dan ReceiveTick saat LockedTarget tidak valid)
 ```
 
 Catatan perilaku:
 
 - **Warna**: saat lock, keempat bar + pin target menjadi putih `(1,1,1,1)` lewat `SetCrosshairColor`; saat unlock kembali hitam `(0,0,0,1)`.
 - **Kamera saat lock** mengarah ke pin, sehingga pin target berada tepat di tengah crosshair outline box.
-- **Pin terdekat** yang dipilih saat lock mengikuti `GetLockOnLocation` (proyeksi layar), jadi antara `Box_CamToThisLockTarget` dan `Box_CamToThisLockTarget1` dipilih yang paling dekat ke pusat kotak.
+- **Pin terdekat** dipilih `GetLockOnLocation` (proyeksi layar) **hanya saat scan/`ToggleLock`**: antara `Box_CamToThisLockTarget` dan `Box_CamToThisLockTarget1` dipilih yang paling dekat ke pusat kotak, lalu pin itu **dipatok** di `LockedPinLocation` sampai lock lepas. Menggeser mouse/kamera saat lock tidak memindahkan pin.
+- **Pengecualian `Event Tick`**: hanya `LockOn_B_AC` yang memakai `ReceiveTick`, dan hanya berjalan saat lock (tick dimatikan lewat `Set Component Tick Enabled (false)` di `BeginPlay`; dinyalakan di `ToggleLock`, dimatikan di `BreakLock`). Isinya per frame: 1 `RInterp To` (kamera) + 1 `ProjectWorldToScreen` + 1 `SetPosition` widget. Saat tidak lock biayanya nol. Ini pengecualian yang disetujui pemilik proyek terhadap aturan "tanpa Event Tick" (AGENTS.md bagian 3.1) karena timer 0,05 s terbukti membuat pin getar.
 - **Density grid**: dengan `CrosshairBoxCastGridSize = 15` dan kotak 120 px, jarak antar titik ≈ 8,6 px; 15×15 = 225 line trace per scan (10 scan/detik). Untuk low-spec turunkan `CrosshairBoxCastGridSize` (mis. 5), atau perbesar nilainya bila kotak diperbesar.
 - **Cabang `else` pada loop**: cast memakai cast interface `:!pure true` agar kegagalan cast pada satu titik tidak menghentikan loop.
 - **Instance di level**: `TestTarget_B_A` di `Levels/Basic` memakai Pin `Box_CamToThisLockTarget` (z ≈ actor +12,6) dan `Box_CamToThisLockTarget1` (z ≈ actor +82,6), keduanya bertag `LockPoint`. Nama pin tidak diubah.
@@ -301,12 +320,10 @@ Catatan perilaku:
 
 | Keputusan | Mengapa aman untuk GT 640 / i5-3470 |
 |---|---|
-| Scan timer 0,1 s | 10 line trace/detik, sangat ringan |
-| Kamera timer 0,05 s | 20 update rotasi/detik, jauh lebih murah dari Tick tiap frame |
-| Hanya 1 line trace per scan | Tidak ada sphere/multi trace |
-| Timer kamera mati saat unlock | Nol biaya saat tidak lock |
-| Widget di-update saat berubah | Tidak ada polling UI |
-| Tanpa `Event Tick` | Sesuai aturan proyek |
+| Scan timer 0,1 s | 10 scan/detik; tiap scan = grid N×N (`CrosshairBoxCastGridSize`, default 15 → 225) line trace Visibility jarak `TraceDistance`. Turunkan grid bila perlu. |
+| Event Tick komponen hanya saat lock (pengecualian disetujui pemilik proyek) | Per frame hanya 1 `RInterp To` + 1 `ProjectWorldToScreen` + 1 `SetPosition` widget; tick dimatikan di `BeginPlay` dan `BreakLock` → nol biaya saat tidak lock |
+| Pin dipatok saat lock | Tidak ada `GetLockOnLocation` (loop komponen + proyeksi layar) tiap frame; hanya sekali saat lock |
+| Crosshair widget di-update hanya saat lock | Saat tidak lock tidak ada update posisi pin; `ScanCrosshair` tetap timer 0,1 s |
 | Interface, bukan cast berat | Tidak ada cast berulang tiap scan |
 | Target simulasi mesh sederhana | Tidak menambah draw call berat |
 
@@ -505,6 +522,7 @@ SetCrosshairColor (Color)
 BeginPlay
   → Set Timer by Event (ScanCrosshair, 0.1, looping = true)
   → Set ScanTimer = Return Value
+  → Set Component Tick Enabled (false)      ← tick hanya dinyalakan saat lock
 ```
 
 4. Fungsi `ScanCrosshair`:
@@ -547,24 +565,32 @@ ToggleLock
       True  → BreakLock
       False → Branch (Is Valid CandidateActor)
                 True  → Set LockedTarget = CandidateActor
-                      → Set Timer by Event (UpdateLockCamera, 0.05, looping = true)
-                      → Set CameraTimer = Return Value
+                      → Set LockedPinLocation = CandidatePinLocation
+                      → SetCrosshairColorIfValid(putih)
+                      → Set Component Tick Enabled (true)
+                      → UpdateLockCamera(0.0)
                 False → (kosong)
 ```
 
 7. Fungsi `UpdateLockCamera`:
 
 ```
-UpdateLockCamera
+ReceiveTick (DeltaSeconds)
+  → Branch (Is Valid LockedTarget)
+      False → Set Component Tick Enabled (false)
+      True  → UpdateLockCamera(DeltaSeconds)
+
+UpdateLockCamera (DeltaSeconds)
   → Branch (Is Valid LockedTarget)
       False → BreakLock
       True:
-        → TargetLoc = LockedTarget → Get Lock On Location (message)
+        → TargetLoc = LockedPinLocation   (pin yang dipatok saat lock)
         → CamLoc    = Get Player Camera Manager → Get Camera Location
         → Desired   = Find Look at Rotation (CamLoc, TargetLoc)
         → Current   = Get Player Controller → Get Control Rotation
-        → NewRot    = RInterp To (Current, Desired, 0.05, LockInterpSpeed)
+        → NewRot    = RInterp To (Current, Desired, DeltaSeconds, LockInterpSpeed)
         → Get Player Controller → Set Control Rotation (NewRot)
+        → ProjectWorldToScreen(TargetLoc) → Crosshair_UI_WB.SetPinTargetScreenPosition / HidePinTarget
         → Dist      = Vector Distance (CamLoc, TargetLoc)
         → Branch (Dist > MaxLockDistance)
             True → BreakLock
@@ -575,10 +601,11 @@ UpdateLockCamera
 
 ```
 BreakLock
-  → Clear and Invalidate Timer by Handle (CameraTimer)
-  → LockedTarget → Set Focused (false)
+  → Set Component Tick Enabled (false)
   → Set LockedTarget = None
-  → CrosshairRef → Set Crosshair Color (putih)
+  → Set LockedPinLocation = (0, 0, 0)
+  → CrosshairRef → HidePinTarget
+  → CrosshairRef → Set Crosshair Color (hitam)
 ```
 
 9. Compile & Save.
@@ -662,14 +689,16 @@ BreakLock
 | Trace mengenai diri sendiri | Tidak memakai `ActorsToIgnore` | Isi dengan pawn pemain |
 | Crosshair selalu putih | `SetCrosshairColor` tidak dipanggil / `CrosshairRef` kosong | Set referensi saat membuat widget |
 | Lock tidak bereaksi | `IA_LockOn` tidak termapping / event tidak tersambung | Cek `IMC_Default` dan pin `Triggered` |
-| Kamera tidak menoleh | `UpdateLockCamera` tidak jalan | Pastikan timer 0,05 dipasang saat lock |
-| Kamera menoleh lalu balik | Mouse Look masih aktif saat lock | Abaikan `IA_Look` saat `Is Valid LockedTarget` |
+| Kamera tidak menoleh | `UpdateLockCamera` tidak jalan | Pastikan `Set Component Tick Enabled (true)` terpanggil di `ToggleLock` dan `LockedTarget` valid; di `BeginPlay` tick memang dimatikan |
+| Kamera menoleh lalu balik | Mouse Look masih aktif saat lock | Abaikan `IA_Look` saat `Is Valid LockedTarget` (opsional; kamera tetap kembali ke pin yang dipatok) |
+| Pin target pindah ke pin lain saat mouse digeser | `UpdateLockCamera` memanggil `GetLockOnLocation` lagi tiap update | Pakai `LockedPinLocation` yang dipatok di `ToggleLock`; jangan query ulang saat lock |
+| Pin target getar / kamera patah-patah saat lock | Update kamera memakai timer 0,05 s (20 Hz) | Pakai `ReceiveTick` komponen (`UpdateLockCamera(DeltaSeconds)`), aktif hanya saat lock |
 | Kamera berputar aneh 180° | Memakai Lerp pada Euler | Pakai **RInterp To** |
 | Lock tidak lepas saat jauh | Tidak ada cek jarak | Tambah `Distance > MaxLockDistance → BreakLock` |
 | Lock tetap menempel meski target dihapus | Tidak cek `Is Valid` | Branch `Is Valid LockedTarget` tiap update |
 | `Accessed None` di target | Interface dipanggil ke actor yang tidak mengimplement | Cek `Does Implement Interface` dulu |
 | Target tidak fokus/highlight | `SetFocused` tidak memakai material parameter | Bisa dilewati; crosshair sudah cukup |
-| FPS turun | Timer terlalu cepat / trace berlebihan | 0,1 s scan, 0,05 s kamera |
+| FPS turun | Timer terlalu cepat / trace berlebihan | Biarkan scan 0,1 s; turunkan `CrosshairBoxCastGridSize` (mis. 9 atau 5); tick kamera sudah hanya aktif saat lock |
 
 ---
 
@@ -685,13 +714,15 @@ BreakLock
 - [x] Multi lock point: titik bertag `LockPoint` terdekat dengan crosshair yang dipilih.
 - [x] Kamera mengikuti target dengan `RInterp To`.
 - [x] Lock lepas saat target tidak valid / terlalu jauh.
-- [x] Tidak ada `Event Tick` (placeholder Tick di `LockOn_B_AC` sudah dihapus).
+- [x] `Event Tick` hanya ada di `LockOn_B_AC` (`ReceiveTick`) sebagai **pengecualian** yang disetujui pemilik proyek: aktif hanya saat lock (`Set Component Tick Enabled`), mati di `BeginPlay` / `BreakLock` / saat target tidak valid.
 - [x] Diuji di PIE 1280×720 tanpa error di Output Log — **sudah diuji 1 pemain**: trigger crosshair, Q lock, Q unlock berhasil; uji 2 pemain & LOS belum.
 - [x] Crosshair berupa kotak outline (4 bar 2 px) berukuran 120×120; ukuran bisa diatur lewat `CrosshairBoxWidth` / `CrosshairBoxHeight`.
 - [x] `ScanCrosshair` melakukan casting berdasarkan area outline box (grid N×N, `CrosshairBoxCastGridSize` = 15) dan memilih pin `LockPoint` terdekat ke titik tengah kotak.
 - [x] `GetLockOnLocation` `TestTarget_B_A` memilih pin `LockPoint` terdekat ke tengah layar (proyeksi layar).
 - [x] `CrosshairBoxDebugDraw` (Instance Editable di komponen `LockOn_B_AC`) menampilkan kotak debug merah; terlihat di HighResShot PIE.
 - [x] Crosshair pin target (`CrosshairPinTarget_IMG`) muncul di pin terdekat saat lock, tersembunyi saat unlock; posisi lokal & kompensasi DPI diverifikasi numerik di PIE (slot 502,25 / 153,15 untuk layar 1354×464, DPI 0,444).
+- [x] Pin yang dikunci dipatok di `LockedPinLocation` saat `ToggleLock`: kamera diarahkan ke pin `Box_CamToThisLockTarget1` saat lock ke pin `Box_CamToThisLockTarget` tidak memindahkan pin/lock (terverifikasi PIE 2026-12-25: `LockedPinLocation` tetap (1230, -1540, 192,6), `LockedTarget` tetap `TestTarget_B_A_C_1`).
+- [x] Kamera lock di-update per frame lewat `ReceiveTick` (`UpdateLockCamera(DeltaSeconds)`): setelah kamera didorong ke pin2 lalu dilepas, kamera kembali tepat ke pin1 (rotasi = `FindLookAtRotation`, pin widget `VISIBLE` di tengah slot 0,001 / 0,0); unlock → tick mati, pin `HIDDEN`, `LockedPinLocation` = (0,0,0) (terverifikasi PIE 2026-12-25).
 - [ ] Verifikasi visual UMG crosshair box + pin di layar PIE belum terlihat di tangkapan layar (HighResShot tidak memuat UMG; tab viewport PIE tidak aktif saat itu) — perlu dicek manual.
 - [ ] Uji ulang tombol Q asli setelah perubahan kotak/grid belum dilakukan (uji PIE memakai pemanggilan fungsi dari skrip).
 - [x] Dokumentasi diperbarui jika nilai/aset berubah.
@@ -717,6 +748,7 @@ BreakLock
 | 2026-12-25 | Crosshair gaya Elden Ring di `Crosshair_UI_WB`: `CrosshairDot_IMG` → `CrosshairOutline_IMG` lalu dipecah jadi 4 bar outline (`CrosshairBox_Top_IMG`, `CrosshairBox_Bottom_IMG`, `CrosshairBox_Left_IMG`, `CrosshairBox_Right_IMG`, tebal 2 px) + pin target `CrosshairPinTarget_IMG` (default Hidden). Fungsi widget baru: `SetCrosshairBoxSize`, `SetPinTargetScreenPosition` (kompensasi DPI scale), `HidePinTarget`; `SetCrosshairColor` mencakup 4 bar + pin. |
 | 2026-12-25 | `LockOn_B_AC`: variabel baru `CrosshairBoxWidth`/`CrosshairBoxHeight` (default 120), `CrosshairBoxDebugDraw` (default false), `CrosshairBoxCastGridSize` (default 15), `CandidatePinLocation`, `LockedPinLocation`. `ScanCrosshair` ditulis ulang: grid N×N di dalam outline box, line trace Visibility per titik, hit hanya tag `LockTrigger`, kandidat = pin `GetLockOnLocation` terdekat ke pusat box (jarak 2D proyeksi layar). Tambah `DrawCrosshairBoxDebug` (4 garis merah) + `ScreenToWorldAtDistance`. `ToggleLock` memanggil `ScanCrosshair` lalu membaca `self.CandidateActor`. `UpdateLockCamera` menyimpan `LockedPinLocation` dan menampilkan pin target; `BreakLock` menyembunyikannya; `ReceiveBeginPlay` memanggil `SetCrosshairBoxSize` + `HidePinTarget`. |
 | 2026-12-25 | `TestTarget_B_A.GetLockOnLocation` diganti: memilih komponen bertag `LockPoint` yang proyeksi layarnya paling dekat ke tengah viewport. Compile bersih, aset disimpan. Diverifikasi di PIE via skrip: pemilihan pin bawah/atas berubah sesuai arah kamera, lock mengunci target, `LockedPinLocation` = pin, pin widget VISIBLE & berada di tengah setelah kamera konvergen, warna bar+pin putih saat lock / hitam saat unlock, pin Hidden saat unlock, ukuran & posisi 4 bar benar, DPI scaling pin cocok (502,25 / 153,15), kotak debug merah terlihat di HighResShot. Catatan: UMG crosshair box/pin tidak ikut ter-tangkut di HighResShot (perlu cek visual manual), dan uji tombol Q asli belum diulang. |
+| 2026-12-25 | Memperbaiki lock-on multi pin: (1) `UpdateLockCamera` tidak lagi memanggil `GetLockOnLocation` tiap update — pin dipatok di `LockedPinLocation` saat `ToggleLock`, jadi menggeser kamera saat lock tidak memindahkan pin; (2) timer `UpdateLockCamera` 0,05 s dihapus dan diganti `ReceiveTick` komponen (pengecualian Event Tick atas izin pemilik proyek) yang hanya aktif saat lock: `SetComponentTickEnabled(true)` di `ToggleLock`, `false` di `BeginPlay`, `BreakLock`, dan `ReceiveTick` saat `LockedTarget` tidak valid; `RInterp To` memakai `DeltaSeconds` per frame. Compile bersih, aset disimpan. Diverifikasi PIE via skrip: lock ke `TestTarget_B_A_C_1` pin `Box_CamToThisLockTarget` tetap saat kamera diarahkan ke `Box_CamToThisLockTarget1`, tick tetap aktif, kamera kembali tepat ke pin1, pin di tengah, unlock → tick mati, pin Hidden, `LockedPinLocation` (0,0,0). |
 
 ---
 
@@ -751,6 +783,7 @@ BreakLock
                → Add to Viewport
                → Set Timer by Function Name (ScanCrosshair, 0.1, looping)
                → Set ScanTimer
+               → Set Component Tick Enabled (false)
          False → (berhenti)
    ```
 2. **Input lock:** event `EnhancedInputAction LockOn_IA → Triggered → ToggleLock` ada di dalam `LockOn_B_AC`.
